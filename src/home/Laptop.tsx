@@ -1,45 +1,170 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { uploadData } from 'aws-amplify/storage';
-import { api, type DeedPost, type HomeData } from '../api';
+import { api, askJingle, type DeedPost, type HomeData } from '../api';
 import { compress, ProofPhoto } from './Photos';
 import Avatar from './Avatar';
-import { Plus } from '../ui/Icons';
+import { Door, Envelope, Gift, Hat, Hearts, Plus, Snowflake, Tree } from '../ui/Icons';
 import { playChime } from '../audio/music';
 
-export type LaptopTab = 'letters' | 'exchanges' | 'join' | 'top' | 'deeds' | 'games';
+export type LaptopTab = 'letters' | 'exchanges' | 'join' | 'top' | 'deeds' | 'games' | 'browser';
 
-const TABS: { id: LaptopTab; label: string }[] = [
-  { id: 'letters', label: 'Santa Desk' },
-  { id: 'exchanges', label: 'My exchanges' },
-  { id: 'join', label: 'Join with a code' },
-  { id: 'top', label: 'Top Santas' },
-  { id: 'deeds', label: 'Good Deeds' },
-  { id: 'games', label: 'Games' },
+type App = { id: LaptopTab; label: string; icon: ReactNode; color: string; words: string };
+const APPS: App[] = [
+  { id: 'letters', label: 'Santa Desk', icon: <Envelope size={30} />, color: '#b3122e', words: 'letter wishlist wish address seal santa send gift photo budget start new exchange create' },
+  { id: 'exchanges', label: 'My Exchanges', icon: <Tree size={30} />, color: '#1f5c45', words: 'exchange group draw members invite code organiser dropout reveal tree off-limits pairs' },
+  { id: 'join', label: 'Join', icon: <Door size={30} />, color: '#2c4f7a', words: 'join code invite friend six letter' },
+  { id: 'top', label: 'Top Santas', icon: <Hat size={30} />, color: '#8a5a2b', words: 'leaderboard points level rank top santas score' },
+  { id: 'deeds', label: 'Good Deeds', icon: <Hearts size={30} />, color: '#c2410c', words: 'good deeds kindness memory photo proof donate blanket help' },
+  { id: 'games', label: 'Sleigh Catch', icon: <Gift size={30} />, color: '#6d28d9', words: 'game play sleigh catch presents fun' },
+  { id: 'browser', label: 'Sleigh Browser', icon: <Snowflake size={30} />, color: '#0e7490', words: 'browser search web ask jingle help question' },
 ];
+const appOf = (id: LaptopTab) => APPS.find((a) => a.id === id)!;
 
-/** The laptop on the desk: a tiny festive operating system. */
-export default function Laptop({ tab, setTab, children, home }: { tab: LaptopTab; setTab: (t: LaptopTab) => void; children: ReactNode; home: HomeData }) {
+/** The laptop on the desk: a tiny festive operating system with a desktop, apps in windows and a browser. */
+export default function Laptop({ tab, setTab, children, home }: { tab: LaptopTab | null; setTab: (t: LaptopTab | null) => void; children: ReactNode; home: HomeData }) {
   const [clock, setClock] = useState(() => new Date());
+  const [start, setStart] = useState(false);
   useEffect(() => {
-    const t = setInterval(() => setClock(new Date()), 20000);
+    const t = setInterval(() => setClock(new Date()), 15000);
     return () => clearInterval(t);
   }, []);
+  const open = (id: LaptopTab) => {
+    setStart(false);
+    setTab(id);
+  };
+  const app = tab ? appOf(tab) : null;
   return (
-    <div className="laptop-os">
-      <div className="os-bar">
-        <span className="os-logo">SantaOS</span>
-        <nav>
-          {TABS.map((t) => (
-            <button key={t.id} className={tab === t.id ? 'on' : ''} onClick={() => setTab(t.id)}>
-              {t.label}
+    <div className="laptop-os desk-os" onClick={() => start && setStart(false)}>
+      <div className="os-desktop">
+        <div className="os-wall-title">
+          <b>SantaOS</b>
+          <span>Welcome home, {home.profile?.name ?? 'elf'}</span>
+        </div>
+        <div className="os-icons">
+          {APPS.map((a) => (
+            <button key={a.id} className="os-icon" onDoubleClick={() => open(a.id)} onClick={() => open(a.id)}>
+              <span className="os-icon-art" style={{ background: a.color }}>{a.icon}</span>
+              <span className="os-icon-label">{a.label}</span>
             </button>
           ))}
-        </nav>
-        <span className="os-clock">
-          {home.profile?.name ?? 'Elf'} · {clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-        </span>
+        </div>
+        {app && (
+          <section className="os-app" key={app.id}>
+            <header className="os-titlebar">
+              <span className="os-title-icon" style={{ background: app.color }}>{app.icon}</span>
+              <b>{app.label}</b>
+              <span className="os-title-spacer" />
+              <button className="os-wbtn" aria-label="Minimise" onClick={() => setTab(null)}>_</button>
+              <button className="os-wbtn close" aria-label="Close" onClick={() => setTab(null)}>x</button>
+            </header>
+            <div className="os-window">{app.id === 'browser' ? <Browser open={open} /> : children}</div>
+          </section>
+        )}
       </div>
-      <div className="os-window">{children}</div>
+      {start && (
+        <div className="os-start" onClick={(e) => e.stopPropagation()}>
+          <p className="os-start-head">{home.profile?.name ?? 'Elf'} · {home.profile?.city ?? 'North Pole'}</p>
+          {APPS.map((a) => (
+            <button key={a.id} onClick={() => open(a.id)}>
+              <span className="os-title-icon" style={{ background: a.color }}>{a.icon}</span>
+              {a.label}
+            </button>
+          ))}
+        </div>
+      )}
+      <footer className="os-taskbar">
+        <button className={`os-start-btn ${start ? 'on' : ''}`} onClick={(e) => { e.stopPropagation(); setStart((x) => !x); }}>
+          <Snowflake size={18} /> Start
+        </button>
+        <div className="os-tasks">
+          {APPS.map((a) => (
+            <button key={a.id} className={`os-task ${tab === a.id ? 'on' : ''}`} title={a.label} onClick={() => (tab === a.id ? setTab(null) : open(a.id))} style={{ color: a.color }}>
+              {a.icon}
+            </button>
+          ))}
+        </div>
+        <span className="os-clock">
+          {clock.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+          <small>{clock.toLocaleDateString([], { day: 'numeric', month: 'short' })}</small>
+        </span>
+      </footer>
+    </div>
+  );
+}
+
+/** Sleigh Browser: search the house's apps, and ask Jingle (Amazon Bedrock) anything about the exchange. */
+function Browser({ open }: { open: (id: LaptopTab) => void }) {
+  const [q, setQ] = useState('');
+  const [searched, setSearched] = useState('');
+  const [answer, setAnswer] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const search = async (text: string) => {
+    const t = text.trim();
+    if (!t) return;
+    setSearched(t);
+    setAnswer(null);
+    setBusy(true);
+    try {
+      setAnswer(await askJingle([{ role: 'user', text: t }]));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const words = searched.toLowerCase().split(/\W+/).filter((w) => w.length > 2);
+  const hits = APPS.filter((a) => a.id !== 'browser' && words.some((w) => a.words.includes(w) || a.label.toLowerCase().includes(w)));
+  return (
+    <div className="browser">
+      <div className="browser-bar">
+        <span className="dots"><i /><i /><i /></span>
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            search(q);
+          }}
+        >
+          <input value={searched ? `snowgle.north/search?q=${encodeURIComponent(searched)}` : 'snowgle.north'} readOnly tabIndex={-1} />
+        </form>
+      </div>
+      <div className="browser-page">
+        <h2 className="snowgle">
+          <span>S</span><span>n</span><span>o</span><span>w</span><span>g</span><span>l</span><span>e</span>
+        </h2>
+        <form
+          className="snowgle-box"
+          onSubmit={(e) => {
+            e.preventDefault();
+            search(q);
+          }}
+        >
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Ask anything about your Secret Santa" maxLength={300} />
+          <button className="btn" disabled={busy || !q.trim()}>{busy ? 'Searching…' : 'Search'}</button>
+        </form>
+        {!searched && (
+          <div className="snowgle-try">
+            {['How does the draw work?', 'What if someone drops out?', 'How do I earn points?', 'Gift ideas under 500'].map((x) => (
+              <button key={x} onClick={() => { setQ(x); search(x); }}>{x}</button>
+            ))}
+          </div>
+        )}
+        {searched && (
+          <div className="snowgle-results">
+            {busy && <p className="hint">Jingle is thinking…</p>}
+            {answer && (
+              <article className="snowgle-answer">
+                <small>Answer from Jingle, powered by Amazon Bedrock</small>
+                <p>{answer}</p>
+              </article>
+            )}
+            {hits.map((a) => (
+              <button key={a.id} className="snowgle-hit" onClick={() => open(a.id)}>
+                <small>santaos://{a.id}</small>
+                <b>{a.label}</b>
+                <span>Open {a.label} on this laptop</span>
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

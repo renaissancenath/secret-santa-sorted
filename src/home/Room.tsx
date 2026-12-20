@@ -32,7 +32,7 @@ export default function Room({ inviteCode }: { inviteCode?: string }) {
   const [error, setError] = useState('');
   const [goal, setGoal] = useState<Goal>({ spot: null, n: 0 });
   const [panel, setPanel] = useState<SurfaceSpot | null>(null);
-  const [laptopTab, setLaptopTab] = useState<LaptopTab>('letters');
+  const [laptopTab, setLaptopTab] = useState<LaptopTab | null>(null);
   const [question, setQuestion] = useState<string | undefined>(undefined);
   const [musicOn, setMusicOn] = useState(isPlaying());
   const lastUnread = useRef<number | null>(null);
