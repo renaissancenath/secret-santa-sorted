@@ -1,0 +1,39 @@
+{
+  "name": "secret-santa-sorted",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "description": "Secret Santa for friends in different cities, on AWS Amplify, Cognito, Lambda, API Gateway and DynamoDB.",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "typecheck": "tsc -b && tsc -p amplify/tsconfig.json --noEmit",
+    "sandbox": "ampx sandbox"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "@aws-amplify/ui-react": "^6.15.8",
+    "aws-amplify": "^6.22.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@aws-amplify/backend": "^1.25.1",
+    "@aws-amplify/backend-cli": "^1.10.1",
+    "@aws-sdk/client-dynamodb": "^3.1194.0",
+    "@aws-sdk/lib-dynamodb": "^3.1194.0",
+    "@types/aws-lambda": "^8.10.166",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "aws-cdk-lib": "^2.279.0",
+    "constructs": "^10.8.1",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.4",
+    "vitest": "^5.1.2"
+  }
+}
