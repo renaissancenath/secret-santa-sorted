@@ -1,8 +1,6 @@
 /**
- * Christmas music made in the browser with the Web Audio API: no audio files, nothing to licence.
- * The melody is "Jingle Bells" (James Lord Pierpont, 1857), which is in the public domain.
- * The arrangement (bells, sleigh bells, bass) is synthesised here, note by note.
- * It never starts on its own: only after the user taps the music button.
+ * Sound for the app. Sound effects (the unwrap chime) are synthesised with the Web Audio API.
+ * Background music is a looping playlist of royalty-free tracks in public/music.
  */
 
 const NOTE: Record<string, number> = {
@@ -11,26 +9,9 @@ const NOTE: Record<string, number> = {
   C3: 130.81, D3: 146.83, F3: 174.61, G3: 196.0, A3: 220.0, E3: 164.81,
 };
 
-// [note, beats]
-const CHORUS: [string, number][] = [
-  ['E5', 1], ['E5', 1], ['E5', 2], ['E5', 1], ['E5', 1], ['E5', 2],
-  ['E5', 1], ['G5', 1], ['C5', 1.5], ['D5', 0.5], ['E5', 4],
-  ['F5', 1], ['F5', 1], ['F5', 1.5], ['F5', 0.5], ['F5', 1], ['E5', 1], ['E5', 1], ['E5', 0.5], ['E5', 0.5],
-  ['E5', 1], ['D5', 1], ['D5', 1], ['E5', 1], ['D5', 2], ['G5', 2],
-  ['E5', 1], ['E5', 1], ['E5', 2], ['E5', 1], ['E5', 1], ['E5', 2],
-  ['E5', 1], ['G5', 1], ['C5', 1.5], ['D5', 0.5], ['E5', 4],
-  ['F5', 1], ['F5', 1], ['F5', 1.5], ['F5', 0.5], ['F5', 1], ['E5', 1], ['E5', 1], ['E5', 0.5], ['E5', 0.5],
-  ['G5', 1], ['G5', 1], ['F5', 1], ['D5', 1], ['C5', 4],
-];
-// one bass root per bar (4 beats)
-const BASS = ['C3', 'C3', 'C3', 'C3', 'F3', 'C3', 'D3', 'G3', 'C3', 'C3', 'C3', 'C3', 'F3', 'C3', 'G3', 'C3'];
-const BPM = 140;
-
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
 let reverb: ConvolverNode | null = null;
-let timer: number | null = null;
-let nextLoopAt = 0;
 const listeners = new Set<(on: boolean) => void>();
 
 function setup() {
@@ -115,45 +96,75 @@ function sleigh(t: number, vol = 0.05) {
   src.stop(t + 0.15);
 }
 
-function bass(freq: number, t: number, dur: number) {
-  const c = ctx!;
-  const o = c.createOscillator();
-  const amp = c.createGain();
-  o.type = 'triangle';
-  o.frequency.value = freq;
-  amp.gain.setValueAtTime(0.0001, t);
-  amp.gain.exponentialRampToValueAtTime(0.16, t + 0.02);
-  amp.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(amp).connect(master!);
-  o.start(t);
-  o.stop(t + dur + 0.05);
+
+/**
+ * Background music: royalty-free Christmas tracks from Pixabay (see README credits),
+ * played as a shuffled playlist that loops forever. Never starts until the user taps.
+ */
+const TRACKS = [
+  'mickeyscat-jazz-christmas',
+  'leberch-christmas',
+  'tatamusic-christmas',
+  'gr0za-christmas',
+  'vibehorn-christmas',
+  'soulfuljamtracks-christmas-melody',
+  'nra-lab-christmas',
+  'starostin-christmas',
+].map((name) => `${import.meta.env.BASE_URL}music/${name}.mp3`);
+
+const VOLUME = 0.45;
+let player: HTMLAudioElement | null = null;
+let order: number[] = [];
+let pos = 0;
+let fade: number | null = null;
+let playing = false;
+
+function shuffled() {
+  const a = TRACKS.map((_, i) => i);
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
 }
 
-function scheduleLoop(start: number) {
-  const beat = 60 / BPM;
-  let t = start;
-  for (const [n, beats] of CHORUS) {
-    bell(NOTE[n], t, beats * beat);
-    t += beats * beat;
-  }
-  const bars = BASS.length;
-  for (let bar = 0; bar < bars; bar++) {
-    const barStart = start + bar * 4 * beat;
-    bass(NOTE[BASS[bar]], barStart, beat * 1.8);
-    bass(NOTE[BASS[bar]] * 1.5, barStart + 2 * beat, beat * 1.6);
-    for (let e = 0; e < 8; e++) sleigh(barStart + e * beat * 0.5, e % 2 === 0 ? 0.05 : 0.025);
-  }
-  return start + bars * 4 * beat;
+function fadeTo(target: number, ms: number, done?: () => void) {
+  if (!player) return;
+  if (fade !== null) window.clearInterval(fade);
+  const from = player.volume;
+  const steps = Math.max(1, Math.round(ms / 50));
+  let i = 0;
+  fade = window.setInterval(() => {
+    i++;
+    if (player) player.volume = Math.min(1, Math.max(0, from + ((target - from) * i) / steps));
+    if (i >= steps) {
+      window.clearInterval(fade!);
+      fade = null;
+      done?.();
+    }
+  }, 50);
 }
 
-function tick() {
-  if (!ctx) return;
-  // keep one loop scheduled ahead
-  if (nextLoopAt - ctx.currentTime < 2) nextLoopAt = scheduleLoop(Math.max(nextLoopAt, ctx.currentTime + 0.1));
+function playCurrent() {
+  if (!player) return;
+  player.src = TRACKS[order[pos]];
+  player.play().catch(() => nextTrack());
+}
+
+function nextTrack() {
+  pos++;
+  if (pos >= order.length) {
+    // whole playlist done: reshuffle and go round again
+    const last = order[order.length - 1];
+    order = shuffled();
+    if (order[0] === last && order.length > 1) order.push(order.shift()!);
+    pos = 0;
+  }
+  playCurrent();
 }
 
 export function isPlaying() {
-  return timer !== null;
+  return playing;
 }
 
 export function onMusicChange(fn: (on: boolean) => void) {
@@ -162,34 +173,34 @@ export function onMusicChange(fn: (on: boolean) => void) {
 }
 
 export async function startMusic() {
-  setup();
-  await ctx!.resume();
-  if (timer !== null) return;
-  master!.gain.cancelScheduledValues(ctx!.currentTime);
-  master!.gain.setValueAtTime(0.0001, ctx!.currentTime);
-  master!.gain.exponentialRampToValueAtTime(0.6, ctx!.currentTime + 1.5);
-  nextLoopAt = ctx!.currentTime + 0.15;
-  tick();
-  timer = window.setInterval(tick, 500);
+  if (playing) return;
+  if (!player) {
+    player = new Audio();
+    player.preload = 'auto';
+    player.addEventListener('ended', nextTrack);
+    order = shuffled();
+    pos = 0;
+    player.src = TRACKS[order[pos]];
+  }
+  player.volume = 0;
+  playing = true;
   listeners.forEach((l) => l(true));
+  try {
+    await player.play();
+  } catch {
+    playing = false;
+    listeners.forEach((l) => l(false));
+    return;
+  }
+  fadeTo(VOLUME, 1500);
 }
 
 export function stopMusic() {
-  if (!ctx || timer === null) return;
-  window.clearInterval(timer);
-  timer = null;
-  master!.gain.cancelScheduledValues(ctx.currentTime);
-  master!.gain.setValueAtTime(master!.gain.value, ctx.currentTime);
-  master!.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.6);
-  // Stop everything already scheduled by recreating the graph next time.
-  const old = ctx;
-  setTimeout(() => {
-    if (timer === null && ctx === old) {
-      old.close();
-      ctx = null;
-      noiseBuffer = null;
-    }
-  }, 700);
+  if (!player || !playing) return;
+  playing = false;
+  fadeTo(0, 600, () => {
+    if (!playing) player?.pause();
+  });
   listeners.forEach((l) => l(false));
 }
 
@@ -197,7 +208,7 @@ export function stopMusic() {
 export async function playChime() {
   setup();
   await ctx!.resume();
-  if (timer === null) master!.gain.setValueAtTime(0.5, ctx!.currentTime);
+  master!.gain.setValueAtTime(0.5, ctx!.currentTime);
   const t = ctx!.currentTime + 0.02;
   ['C5', 'E5', 'G5', 'C5'].forEach((n, i) => bell(NOTE[n] * (i === 3 ? 2 : 1), t + i * 0.09, 0.6, 0.14));
   for (let i = 0; i < 6; i++) sleigh(t + i * 0.06, 0.04);

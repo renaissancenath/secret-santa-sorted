@@ -2,13 +2,17 @@
 
 **Run a Christmas gift exchange for friends who live in different cities.** Set a budget, let everyone keep a private wishlist, and tell each person who they drew. When someone drops out after the draw, the app repairs the matches without revealing them to anybody.
 
-Built for the WeMakeDevs × AWS **Winter Hacks** (December 2026), on **AWS Amplify, Amazon Cognito, Amazon API Gateway, AWS Lambda, Amazon DynamoDB and Amazon Bedrock**.
+Built for the WeMakeDevs × AWS **Winter Hacks** (December 2026), on **AWS Amplify, Amazon Cognito, Amazon API Gateway, AWS Lambda, Amazon DynamoDB, Amazon S3 and Amazon Bedrock**.
 
-![The landing page: a three.js winter valley with falling snow](docs/screenshots/landing.png)
+Instead of a list of buttons, you live in a small cozy home. Your avatar walks to the mailbox to read and send letters, sits at the writing desk to edit your wishlist or run the draw, and changes clothes at the wardrobe. The Christmas tree holds one present for every exchange you're in.
 
-| Your exchange | Unwrapping your match |
+![Your cozy home: wardrobe, fireplace, Christmas tree, writing desk, front door and mailbox](docs/screenshots/home.png)
+
+| The wardrobe | A letter in the mailbox |
 | --- | --- |
-| ![](docs/screenshots/exchange.png) | ![](docs/screenshots/reveal.png) |
+| ![](docs/screenshots/wardrobe.png) | ![](docs/screenshots/mail-open.png) |
+| **Top Santas on the notice board** | **Landing page (three.js)** |
+| ![](docs/screenshots/leaderboard.png) | ![](docs/screenshots/landing.png) |
 | **Jingle, the helper elf** | **Kindness Stocking** |
 | ![](docs/screenshots/jingle.png) | ![](docs/screenshots/kindness.png) |
 
@@ -28,7 +32,15 @@ Riya's hostel friends scattered after college: Pune, Delhi, Bengaluru, Mumbai, K
 - **A fair, valid draw.** Everyone gets exactly one person, never themselves and never an off-limits pair. Mutual pairs (A↔B) are avoided where possible. If the exclusions make a draw impossible, the app says exactly which people are boxed in.
 - **Unwrap to reveal.** Each person taps a present to see who they're buying for, the budget, their city, wishlist and where to send it.
 - **Late dropout, handled quietly.** The organiser (or the person leaving) marks a dropout. The server fixes the draw so **the fewest possible people get a new match**, everyone else keeps theirs, and only the affected people see "you have a new match".
-- **"I've sent it".** Your giftee gets a "your gift is on its way" note, without learning who sent it.
+- **Your own cozy home.** Sign in and you're back in your room, exactly as you left it: your name, city, outfit, points and exchanges are saved to your account.
+  - **Mailbox:** new matches, "your match changed" notices, "a gift is on its way" and reveal-day letters arrive here, with a red flag and a badge when there's something unread.
+  - **Writing desk:** your letter to Santa (wishlist and delivery note) and, for organisers, off-limits pairs, the draw and dropouts.
+  - **Wardrobe:** hats, jumpers, scarves, hair and colours for your avatar.
+  - **Christmas tree:** a present for every exchange you're in. **Fireplace:** the Kindness Stocking. **Front door:** join with an invite code.
+- **Photo proof of sending.** When you send your gift, snap or pick a photo of the parcel. It's compressed in the browser and uploaded to **Amazon S3**; your giftee sees the photo in their mailbox, still without learning who sent it.
+- **Gift wall.** Every sent gift becomes a polaroid on the exchange's wall, signed "A Secret Santa" until the exchange day.
+- **Reveal day.** On the exchange date, the mailbox delivers one more letter: who your Secret Santa was.
+- **Top Santas leaderboard and levels.** Points for joining (10), organising (15), sending a gift (25), adding photo proof (10) and kindness pledges. Climb from Snowflake to Elf, Head Elf, Reindeer Pilot and Santa.
 - **Jingle, the helper elf.** A chat window on every page, including before sign-in. It explains how to use the app and suggests gift ideas that fit the budget, the giftee's city and their wishlist. It runs on **Amazon Bedrock** (Amazon Nova Lite through the Converse API) and falls back to built-in answers if Bedrock is unavailable, so help never breaks.
 - **Kindness Stocking.** Each exchange can hang a stocking for people who need warmth this winter: friends pledge blankets, sweaters, socks, hot meals, books or toys for a shelter or family in their own city, and the stocking fills up as they do.
 - **A zero budget is allowed.** Pick "Handmade" and the whole exchange is about letters, playlists, sketches and home cooking, so nobody is left out because of money.
@@ -39,7 +51,7 @@ The look is Christmas post: a midnight sky, cream paper, cranberry ink and gold 
 
 - An opening curtain ("It's *time*.") with a present that shakes and bursts open, then a choice to come in with music or quietly.
 - A **three.js** winter valley behind every page: snowy hills, pine trees, floating presents, ornaments and 3,000 snowflakes. On the landing page the camera glides down into the valley and the snow and presents get livelier as you scroll.
-- **Music made in the browser.** "Jingle Bells" (James Lord Pierpont, 1857, public domain) arranged for synthesised bells, sleigh bells and bass with the Web Audio API. No audio files, nothing to licence, and it never plays until you tap.
+- **Background music:** eight royalty-free Christmas tracks play as a shuffled playlist that loops forever. It never plays until you tap. The unwrap chime and sleigh bells are synthesised with the Web Audio API.
 - Friends appear as city postmarks, exchanges as gift tags, the invite code as a stamp, and your match arrives as a "Dear Santa" letter after you unwrap a present.
 - Every icon is drawn by hand in SVG for this project. Motion respects "reduce motion" settings.
 
@@ -65,6 +77,7 @@ flowchart LR
   U -->|REST + Cognito ID token| G[Amazon API Gateway<br/>Cognito authorizer]
   G --> L[AWS Lambda<br/>santa-api: draw engine + privacy rules]
   L --> D[(Amazon DynamoDB<br/>single table)]
+  U -->|gift photos, Cognito identity| S[(Amazon S3<br/>proofs/)]
   U -->|POST /help, no sign-in, throttled| G
   L -->|Converse API| B[Amazon Bedrock<br/>Amazon Nova Lite]
 ```
@@ -77,7 +90,8 @@ All of it is defined in TypeScript with **Amplify Gen 2** (`amplify/`), which de
 | API, routes, authorizer, CORS | `amplify/backend.ts` | Amazon API Gateway (REST) |
 | Business logic + draw engine | `amplify/functions/santa-api/` | AWS Lambda (Node.js 22) |
 | Jingle helper | `amplify/functions/santa-api/help.ts` | Amazon Bedrock (Amazon Nova Lite) |
-| Groups, members, wishlists, exclusions, assignments | `amplify/backend.ts`, `store.ts` | Amazon DynamoDB (on-demand) |
+| Groups, members, wishlists, exclusions, assignments, profiles, points, gift wall | `amplify/backend.ts`, `store.ts` | Amazon DynamoDB (on-demand) |
+| Gift photo proofs | `amplify/storage/resource.ts` | Amazon S3 (signed-in users only) |
 | Front end build + hosting | `amplify.yml`, `src/` | AWS Amplify Hosting |
 
 DynamoDB single-table layout:
@@ -89,7 +103,10 @@ DynamoDB single-table layout:
 | `GROUP#<id>` | `EXCL#<giver>#<receiver>` | one-way exclusion |
 | `GROUP#<id>` | `ASSIGN#<giver>` | receiver, changedAt, shippedAt (Lambda-only) |
 | `GROUP#<id>` | `PLEDGE#<time>#<id>` | Kindness Stocking pledge |
+| `GROUP#<id>` | `POST#<time>#<id>` | gift wall polaroid (photo key, caption) |
 | `USER#<userId>` | `GROUP#<id>` | "my exchanges" list |
+| `USER#<userId>` | `PROFILE` | name, city, avatar outfit |
+| `BOARD` | `USER#<userId>` | points, exchanges, gifts sent, pledges (leaderboard) |
 | `INVITE#<code>` | `META` | invite code → group |
 
 ## Run it
@@ -97,7 +114,7 @@ DynamoDB single-table layout:
 ### Deploy to AWS (about 10 minutes)
 
 1. In the AWS console, open **AWS Amplify → Create new app → GitHub**, authorise, and pick this repository and the `main` branch.
-2. Amplify reads `amplify.yml`, deploys the backend (Cognito, API Gateway, Lambda, DynamoDB) and then builds and hosts the React app. Keep the defaults and click **Save and deploy**.
+2. Amplify reads `amplify.yml`, deploys the backend (Cognito, API Gateway, Lambda, DynamoDB, S3) and then builds and hosts the React app. Keep the defaults and click **Save and deploy**.
 3. Open the `*.amplifyapp.com` link, create an account with your email, and start an exchange.
 4. Optional: Jingle uses Amazon Nova Lite on Amazon Bedrock. If your account has not used Bedrock before, open the Bedrock console once and make sure Amazon Nova models are available in your region. Without it, Jingle still answers with its built-in help.
 
@@ -111,32 +128,24 @@ npx ampx sandbox      # deploys a personal backend and writes amplify_outputs.js
 npm run dev           # in a second terminal
 ```
 
-### Preview with no AWS account
-
-```bash
-npm install
-npm run dev:mock
-```
-
-This runs the real Lambda logic (`SantaService` and the draw engine) in the browser with an in-memory store and five pretend friends you can switch between. Open `#/landing` to see the signed-out landing page.
-
 ### Tests
 
 ```bash
 npm test
 ```
 
-18 tests: valid draws with couples and one-way exclusions, impossible draws with a Hall witness, splice and reroute repairs that change the fewest people, 100 randomised draw-and-drop-four runs, the full service flow including the organiser never seeing matches, Kindness Stocking pledges, and Jingle's built-in answers.
+21 tests: valid draws with couples and one-way exclusions, impossible draws with a Hall witness, splice and reroute repairs that change the fewest people, 100 randomised draw-and-drop-four runs, the full service flow including the organiser never seeing matches, Kindness Stocking pledges, Jingle's built-in answers, saved profiles and avatars, points, mailbox letters, the gift wall, reveal day and photo-key validation.
 
 ## Built with
 
-React + Vite, three.js, the Web Audio API, AWS Amplify Gen 2, AWS CDK, AWS SDK for JavaScript v3, Amplify UI, Vitest.
+React + Vite, three.js, SVG and CSS animation, the Web Audio API, AWS Amplify Gen 2, AWS CDK, AWS SDK for JavaScript v3, Amplify UI, Vitest.
 
 ## Credits and licences
 
 - three.js (MIT), React (MIT), Vite (MIT), AWS Amplify libraries and AWS SDK (Apache 2.0).
 - Fonts: Fraunces and Bricolage Grotesque, both SIL Open Font License, self-hosted through Fontsource.
-- Music: "Jingle Bells" melody by James Lord Pierpont (1857), public domain. The arrangement and all sounds are synthesised in code in `src/audio/music.ts`.
+- Background music (`public/music/`), from Pixabay under the [Pixabay Content License](https://pixabay.com/service/license-summary/) (free to use, no attribution required; credited here anyway): "Jazz Christmas Theme" by mickeyscat, "Christmas" by leberch, "Christmas" by tatamusic, "Christmas" by gr0za, "Christmas" by vibehorn, "Christmas Melody" by soulfuljamtracks, "Christmas" by nra-lab, "Christmas" by starostin. Re-encoded at 96 kbps for the web.
+- Sound effects (unwrap chime, sleigh bells) are synthesised in code in `src/audio/music.ts`.
 - Icons, illustrations and the 3D scene were made for this project.
 
 ## License
