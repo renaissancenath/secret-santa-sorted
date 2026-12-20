@@ -102,6 +102,10 @@ export interface BoardRow {
   isMe: boolean;
 }
 
+export type WorldHandover = SocialView & { id: string; name: string; city: string; item: PledgeItem; qty: number; createdAt: string; proofKey: string | null; mine: boolean };
+export type WorldKindness = { cause: string; goal: number; total: number; totals: Partial<Record<PledgeItem, number>>; cities: string[]; recent: WorldHandover[] };
+export type GiftPost = GroupView['posts'][number];
+
 export type KindRow = BoardRow & { deeds: number; kindness: number };
 export type CityRow = { rank: number; city: string; points: number; players: number; kindness: number };
 export type Leaderboard = { top: BoardRow[]; me: BoardRow | null; players: number; kind: KindRow[]; kindMe: KindRow | null; cities: CityRow[] };
@@ -210,6 +214,11 @@ export const api = {
   kindnessAct: (groupId: string, type: 'pledge' | 'thanks', id: string, act: SocialAction) =>
     call<{ ok: true; deleted?: boolean }>('POST', `/groups/${groupId}/kindness/act`, { type, id, ...act }),
   postAct: (groupId: string, id: string, act: SocialAction) => call<{ ok: true; deleted?: boolean }>('POST', `/groups/${groupId}/posts/act`, { id, ...act }),
+  worldKindness: () => call<WorldKindness>('GET', '/kindness'),
+  worldPledge: (body: { item: PledgeItem; qty: number; photoKey: string }) => call<{ ok: true; points: number }>('POST', '/kindness', body),
+  worldKindnessAct: (id: string, act: SocialAction) => call<{ ok: true }>('POST', '/kindness/act', { id, ...act }),
+  giftWall: () => call<{ posts: GiftPost[] }>('GET', '/giftwall'),
+  giftWallAct: (id: string, act: SocialAction) => call<{ ok: true }>('POST', '/giftwall/act', { id, ...act }),
   thank: (groupId: string, to: string, text: string) => call<{ ok: true; id: string }>('POST', `/groups/${groupId}/thanks`, { to, text }),
   setKindness: (id: string, body: { cause: string; goal: number } | null) => call('PUT', `/groups/${id}/kindness`, body ?? {}),
   pledge: (id: string, body: { item: PledgeItem; qty: number; photoKey: string }) => call<{ ok: true; points: number }>('POST', `/groups/${id}/pledges`, body),

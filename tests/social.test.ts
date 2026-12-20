@@ -126,6 +126,38 @@ describe('gift wall', () => {
   });
 });
 
+describe('worldwide stocking and gift wall', () => {
+  it('is one stocking for every player, with cities, photos and social actions', async () => {
+    const { svc } = await wall();
+    await expect(svc.worldPledge(a, { item: 'meal', qty: 3 })).rejects.toThrow(/photo/);
+    await svc.worldPledge(a, { item: 'meal', qty: 3, photoKey: 'deeds/a/m.jpg' });
+    const k = await svc.worldKindness(b);
+    expect(k).toMatchObject({ total: 3, cities: ['Pune'] });
+    expect(k.recent[0]).toMatchObject({ name: 'Ana', city: 'Pune', mine: false });
+    await svc.worldKindnessAct(b, { id: k.recent[0].id, action: 'comment', text: 'Lovely' });
+    expect((await svc.worldKindness(a)).recent[0].comments[0].text).toBe('Lovely');
+    await expect(svc.worldKindnessAct(b, { id: k.recent[0].id, action: 'delete' })).rejects.toThrow();
+    await svc.worldKindnessAct(a, { id: k.recent[0].id, action: 'delete' });
+    expect((await svc.worldKindness(a)).total).toBe(0);
+  });
+
+  it('puts gifts from every exchange on one wall, with the sender kept secret', async () => {
+    const svc = new SantaService(new MemoryStore(), () => new Date('2026-12-20T10:00:00Z'), localCedar);
+    const { groupId, inviteCode } = await svc.createGroup(a, {
+      name: 'Office', budget: 500, currency: 'INR', exchangeDate: '2026-12-25', me: { name: 'Ana', city: 'Pune' },
+    });
+    for (const [u, n] of [[b, 'Ben'], [c, 'Cal']] as const) await svc.joinGroup(u, { code: inviteCode, name: n, city: 'Goa' });
+    await svc.runDraw(a, groupId);
+    await svc.markShipped(a, groupId, { photoKey: 'proofs/a.jpg' });
+    const seen = (await svc.worldGiftWall(d)).posts;
+    expect(seen).toHaveLength(1);
+    expect(seen[0]).toMatchObject({ from: 'A Secret Santa', fromCity: 'Pune' });
+    await svc.worldGiftAct(a, { id: seen[0].id, action: 'delete' });
+    expect((await svc.worldGiftWall(d)).posts).toHaveLength(0);
+    expect((await svc.getGroupView(b, groupId)).posts).toHaveLength(0);
+  });
+});
+
 describe('worldwide leaderboards', () => {
   it('ranks every player, the kindest players, and cities', async () => {
     const { svc } = await wall();

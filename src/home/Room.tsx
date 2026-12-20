@@ -11,6 +11,7 @@ import Home, { daysUntil, money, openExchange } from '../Home';
 import GroupPage from '../GroupPage';
 import { GiftWall, KindnessStocking, MyWishlist, OrganiserPanel, RevealBoard, RevealCard } from '../GroupPage';
 import { ProofPhoto, SendGift } from './Photos';
+import { WorldGiftWall, WorldStocking } from './World';
 import { DEFAULT_AVATAR } from '../../amplify/functions/santa-api/avatar';
 import { playChime, playBell } from '../audio/music';
 import Confetti from '../ui/Confetti';
@@ -611,52 +612,14 @@ function TreePanel({ home, onNew }: { home: HomeData; onNew: () => void }) {
 }
 
 /* ---------------- Fireplace ---------------- */
-function Fireplace({ home, onChange }: { home: HomeData; onChange: () => void }) {
-  const [groupId, setGroupId] = useState<string | null>(firstActive(home));
-  const { view, reload } = useGroup(groupId);
-  if (!groupId) return <p className="empty-note">Your stocking hangs once you are in an exchange. Step back, walk to the desk and use the laptop to start one or join with a code.</p>;
-  return (
-    <div>
-      <GroupPicker home={home} value={groupId} onPick={setGroupId} />
-      {!view ? (
-        <div className="loader"><Stocking size={40} /></div>
-      ) : !view.kindness.cause && !view.isOrganizer ? (
-        <p className="empty-note">This exchange hasn’t hung a stocking yet. Ask the organiser.</p>
-      ) : (
-        <KindnessStocking
-          view={view}
-          busy={false}
-          onPledge={async (item, qty, photoKey) => {
-            const r = await api.pledge(view.group.id, { item, qty, photoKey });
-            toast(`Handover added. Thank you. +${r.points} points`);
-            reload();
-            onChange();
-          }}
-          onSetup={async (cause, goal) => {
-            await api.setKindness(view.group.id, { cause, goal });
-            reload();
-          }}
-          onDelivered={(p) => {
-            toast(`Handover proved. +${p} points`);
-            reload();
-            onChange();
-          }}
-          onChanged={() => {
-            reload();
-            onChange();
-          }}
-        />
-      )}
-    </div>
-  );
+function Fireplace({ onChange }: { home: HomeData; onChange: () => void }) {
+  return <WorldStocking onChange={onChange} toast={toast} />;
 }
 
 /* ---------------- Notice board ---------------- */
 function Board({ home }: { home: HomeData }) {
   const [board, setBoard] = useState<Leaderboard | null>(null);
   const [tab, setTab] = useState<'top' | 'kind' | 'cities' | 'wall'>('top');
-  const [groupId, setGroupId] = useState<string | null>(firstActive(home));
-  const { view, reload: reloadWall } = useGroup(tab === 'wall' ? groupId : null);
   useEffect(() => {
     api.leaderboard().then(setBoard).catch(() => {});
   }, []);
@@ -760,13 +723,8 @@ function Board({ home }: { home: HomeData }) {
             </ol>
           )}
         </>
-      ) : !groupId ? (
-        <p className="empty-note">Join an exchange to see its gift wall.</p>
       ) : (
-        <>
-          <GroupPicker home={home} value={groupId} onPick={setGroupId} />
-          {view ? (view.posts.length ? <GiftWall view={view} onChanged={reloadWall} /> : <p className="empty-note">No gifts posted yet. Be the first: send yours from the mailbox.</p>) : <div className="loader"><Parcel size={40} /></div>}
-        </>
+        <WorldGiftWall />
       )}
     </div>
   );

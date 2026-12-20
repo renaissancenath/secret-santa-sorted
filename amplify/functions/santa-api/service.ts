@@ -44,6 +44,9 @@ function text(value: unknown, field: string, max: number, required = true): stri
 
 /** Posts, pledges, notes and comments hide once three different people report them. */
 const HIDE_AT = 3;
+/** The worldwide Kindness Stocking and gift wall live under this partition, shared by every player. */
+const WORLD = 'WORLD';
+const WORLD_GOAL = 1000;
 const visible = (it: { reportedBy?: string[] }) => (it.reportedBy?.length ?? 0) < HIDE_AT;
 
 /** What a viewer sees of the cheers, comments and reports on something. */
@@ -704,6 +707,109 @@ export class SantaService {
     return { ok: true };
   }
 
+  // ---------- The worldwide Kindness Stocking: one stocking for every player ----------
+  async worldKindness(user: User) {
+    const pledges = (await this.store.listPledges(WORLD)).filter((p) => visible(p) && p.proofKey);
+    const totals: Record<string, number> = {};
+    for (const p of pledges) totals[p.item] = (totals[p.item] ?? 0) + p.qty;
+    return {
+      cause: 'Winter kits for people who need them, everywhere',
+      goal: WORLD_GOAL,
+      total: pledges.reduce((n, p) => n + p.qty, 0),
+      totals,
+      cities: [...new Set(pledges.map((p) => p.city).filter(Boolean))],
+      recent: pledges
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .slice(0, 50)
+        .map((p) => ({
+          id: p.id, name: p.name, city: p.city, item: p.item, qty: p.qty, createdAt: p.createdAt,
+          proofKey: p.proofKey ?? null, mine: p.userId === user.id,
+          ...socialView(p, user.id, p.userId),
+        })),
+    };
+  }
+
+  async worldPledge(user: User, body: any) {
+    const item = String(body?.item);
+    if (!(PLEDGE_ITEMS as readonly string[]).includes(item)) throw new HttpError(400, 'Pick something to give.');
+    const qty = Math.round(Number(body?.qty ?? 1));
+    if (!Number.isFinite(qty) || qty < 1 || qty > 50) throw new HttpError(400, 'Between 1 and 50, please.');
+    const photoKey = body?.photoKey;
+    if (typeof photoKey !== 'string' || !/^deeds\/[\w\-./]{1,180}$/.test(photoKey) || photoKey.includes('..'))
+      throw new HttpError(400, 'Add a photo of the handover first.');
+    const profile = await this.store.getProfile(user.id);
+    if (!profile) throw new HttpError(400, 'Make your avatar in the wardrobe first.');
+    const now = this.now().toISOString();
+    const today = now.slice(0, 10);
+    if ((await this.store.listPledges(WORLD)).filter((p) => p.userId === user.id && p.createdAt.startsWith(today)).length >= 5)
+      throw new HttpError(429, 'You can add 5 handovers a day. Come back tomorrow.');
+    await this.store.putPledge(WORLD, {
+      id: randomUUID(), userId: user.id, name: profile.name, city: profile.city, item, qty,
+      createdAt: now, proofKey: photoKey, deliveredAt: now,
+    });
+    const points = POINTS.pledgeItem * qty + POINTS.photo;
+    await this.award(user, { points, pledges: qty }, profile);
+    return { ok: true, points };
+  }
+
+  async worldKindnessAct(user: User, body: any) {
+    const id = text(body?.id, 'id', 80);
+    const p = (await this.store.listPledges(WORLD)).find((x) => x.id === id);
+    if (!p) throw new HttpError(404, 'That handover is gone.');
+    const profile = await this.store.getProfile(user.id);
+    if (body?.action === 'delete') {
+      if (p.userId !== user.id) throw new HttpError(403, 'Only the person who posted it can remove it.');
+      await this.store.deletePledge(WORLD, p.createdAt, p.id);
+      await this.award(user, { points: -(POINTS.pledgeItem * p.qty + POINTS.photo), pledges: -p.qty }, profile ?? undefined);
+      return { ok: true, deleted: true };
+    }
+    if (applySocial(p, user, profile?.name ?? 'A kind elf', p.userId, body, this.now().toISOString())) await this.store.putPledge(WORLD, p);
+    return { ok: true };
+  }
+
+  /** Every gift sent with a photo, from every exchange. Senders stay secret until that exchange's reveal day. */
+  async worldGiftWall(user: User) {
+    const posts = (await this.store.listPosts(WORLD))
+      .filter((p) => visible(p) && p.photoKey)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, 40);
+    const groups = new Map<string, Group | undefined>();
+    const out = [];
+    for (const p of posts) {
+      if (p.groupId && !groups.has(p.groupId)) groups.set(p.groupId, await this.store.getGroup(p.groupId));
+      const g = p.groupId ? groups.get(p.groupId) : undefined;
+      const revealed = !!g && this.isRevealDay(g);
+      out.push({
+        id: p.id,
+        from: revealed || p.giverId === user.id ? p.giverName : 'A Secret Santa',
+        fromCity: p.giverCity,
+        to: p.receiverName,
+        toCity: p.receiverCity,
+        photoKey: p.photoKey ?? null,
+        caption: p.caption,
+        createdAt: p.createdAt,
+        mine: p.giverId === user.id,
+        ...socialView(p, user.id, p.giverId),
+      });
+    }
+    return { posts: out };
+  }
+
+  async worldGiftAct(user: User, body: any) {
+    const id = text(body?.id, 'id', 80);
+    const post = (await this.store.listPosts(WORLD)).find((p) => p.id === id);
+    if (!post) throw new HttpError(404, 'That post is gone.');
+    if (body?.action === 'delete') {
+      if (post.giverId !== user.id) throw new HttpError(403, 'You can only delete your own posts.');
+      await this.store.deletePost(WORLD, post.createdAt, post.id);
+      if (post.groupId) await this.store.deletePost(post.groupId, post.createdAt, post.id);
+      return { ok: true, deleted: true };
+    }
+    const profile = await this.store.getProfile(user.id);
+    if (applySocial(post, user, profile?.name ?? 'A kind elf', post.giverId, body, this.now().toISOString())) await this.store.putPost(WORLD, post);
+    return { ok: true };
+  }
+
   /** Like, comment on, report or (the sender) delete a gift wall post. */
   async postAct(user: User, groupId: string, body: any) {
     const group = await this.requireGroup(groupId);
@@ -790,8 +896,11 @@ export class SantaService {
       caption,
       createdAt: now,
     };
-    // The gift wall only shows gifts with a photo.
-    if (photoKey) await this.store.putPost(groupId, post);
+    // The gift walls only show gifts with a photo: the exchange's own, and the worldwide one.
+    if (photoKey) {
+      await this.store.putPost(groupId, post);
+      await this.store.putPost(WORLD, { ...post, groupId });
+    }
     return { ok: true, points };
   }
 

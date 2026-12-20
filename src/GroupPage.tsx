@@ -219,19 +219,7 @@ export default function GroupPage({ groupId, onBack }: { groupId: string; onBack
 
       <GiftWall view={view} onChanged={load} />
 
-      <KindnessStocking
-        view={view}
-        busy={busy}
-        onPledge={(item, qty, photoKey) =>
-          act(async () => {
-            const r = await api.pledge(group.id, { item, qty, photoKey });
-            setNotice({ kind: 'ok', text: `Thank you. Your handover is in the stocking. +${r.points} points` });
-          })
-        }
-        onSetup={(cause, goal) => act(async () => { await api.setKindness(group.id, { cause, goal }); })}
-        onDelivered={(p) => { setNotice({ kind: 'ok', text: `Handover proved. +${p} points` }); load(); }}
-        onChanged={load}
-      />
+      <p className="hint">The Kindness Stocking is one stocking for everyone who plays. Find it over the fireplace.</p>
     </div>
   );
 }
@@ -581,7 +569,7 @@ export function OrganiserPanel({
   );
 }
 
-const ITEMS: { id: PledgeItem; label: string }[] = [
+export const ITEMS: { id: PledgeItem; label: string }[] = [
   { id: 'blanket', label: 'Blanket' },
   { id: 'sweater', label: 'Sweater' },
   { id: 'socks', label: 'Warm socks' },

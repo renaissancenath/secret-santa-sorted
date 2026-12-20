@@ -139,6 +139,8 @@ export interface Deed {
 
 export interface Post extends Social {
   id: string;
+  /** Set on the worldwide gift wall's copy, so reveal day can be checked per exchange. */
+  groupId?: string;
   giverId: string;
   giverName: string;
   giverCity: string;
