@@ -1,6 +1,7 @@
 import { defineBackend } from '@aws-amplify/backend';
 import { Stack, RemovalPolicy, CfnOutput } from 'aws-cdk-lib';
 import { AttributeType, BillingMode, Table } from 'aws-cdk-lib/aws-dynamodb';
+import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import {
   AuthorizationType,
   CognitoUserPoolsAuthorizer,
@@ -18,6 +19,7 @@ import { santaApi } from './functions/santa-api/resource';
  *   Amazon Cognito   -> sign-in (Amplify Auth)
  *   API Gateway      -> REST API, every route behind a Cognito authorizer
  *   AWS Lambda       -> draw engine + privacy rules (santa-api)
+ *   Amazon Bedrock   -> "Jingle" helper elf (Amazon Nova via the Converse API)
  *   Amazon DynamoDB  -> groups, members, wishlists, exclusions, assignments (one table)
  */
 const backend = defineBackend({ auth, santaApi });
@@ -35,12 +37,29 @@ table.grantReadWriteData(backend.santaApi.resources.lambda);
 backend.santaApi.addEnvironment('SANTA_TABLE_NAME', table.tableName);
 new CfnOutput(fnStack, 'SantaTableName', { value: table.tableName });
 
+// --- Amazon Bedrock: the "Jingle" helper calls Amazon Nova through cross-region inference profiles
+backend.santaApi.resources.lambda.addToRolePolicy(
+  new PolicyStatement({
+    actions: ['bedrock:InvokeModel', 'bedrock:InvokeModelWithResponseStream'],
+    resources: [
+      'arn:aws:bedrock:*::foundation-model/amazon.nova-*',
+      'arn:aws:bedrock:*:*:inference-profile/*amazon.nova-*',
+    ],
+  }),
+);
+
 // --- API Gateway: REST API, Cognito-protected, proxying everything to the Lambda
 const apiStack = backend.createStack('santa-api-stack');
 const api = new RestApi(apiStack, 'SantaRestApi', {
   restApiName: 'secret-santa-sorted',
   deploy: true,
-  deployOptions: { stageName: 'dev' },
+  deployOptions: {
+    stageName: 'dev',
+    throttlingRateLimit: 50,
+    throttlingBurstLimit: 100,
+    // The public help route gets a much tighter limit.
+    methodOptions: { '/help/POST': { throttlingRateLimit: 3, throttlingBurstLimit: 10 } },
+  },
   defaultCorsPreflightOptions: {
     allowOrigins: Cors.ALL_ORIGINS,
     allowMethods: Cors.ALL_METHODS,
@@ -56,6 +75,9 @@ api.root.addProxy({
   defaultIntegration: integration,
   defaultMethodOptions: { authorizationType: AuthorizationType.COGNITO, authorizer },
 });
+// Public route for the helper elf (no sign-in needed, throttled above)
+api.root.addResource('help').addMethod('POST', integration, { authorizationType: AuthorizationType.NONE });
+
 // So the browser can read 401/403 errors from the authorizer
 for (const type of [ResponseType.DEFAULT_4XX, ResponseType.DEFAULT_5XX]) {
   api.addGatewayResponse(`Cors${type.responseType}`, {

@@ -21,6 +21,15 @@ export interface User {
   email?: string;
 }
 
+export const PLEDGE_ITEMS = ['blanket', 'sweater', 'socks', 'meal', 'books', 'toy'] as const;
+
+function parseKindness(value: any): Group['kindness'] {
+  if (!value || !value.cause) return undefined;
+  const goal = Math.round(Number(value.goal));
+  if (!Number.isFinite(goal) || goal < 1 || goal > 10000) throw new HttpError(400, 'Kindness goal must be between 1 and 10000.');
+  return { cause: text(value.cause, 'Kindness cause', 120), goal };
+}
+
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const LIMITS = { name: 60, city: 60, wish: 200, wishes: 15, note: 400, group: 80 };
 
@@ -61,8 +70,8 @@ export class SantaService {
   async createGroup(user: User, body: any) {
     const name = text(body?.name, 'Group name', LIMITS.group);
     const budget = Number(body?.budget);
-    if (!Number.isFinite(budget) || budget <= 0 || budget > 100000) {
-      throw new HttpError(400, 'Budget must be a positive number.');
+    if (!Number.isFinite(budget) || budget < 0 || budget > 100000) {
+      throw new HttpError(400, 'Budget must be 0 (handmade gifts) or more.');
     }
     const currency = text(body?.currency ?? 'INR', 'Currency', 5);
     const exchangeDate = text(body?.exchangeDate, 'Exchange date', 10);
@@ -76,6 +85,7 @@ export class SantaService {
       inviteCode: await this.newInviteCode(),
       status: 'open',
       createdAt: this.now().toISOString(),
+      kindness: parseKindness(body?.kindness),
     };
     await this.store.putGroup(group);
     await this.store.putInvite(group.inviteCode, group.id);
@@ -163,7 +173,22 @@ export class SantaService {
         }))
       : [];
 
+    const pledges = await this.store.listPledges(groupId);
+    const totals: Record<string, number> = {};
+    for (const p of pledges) totals[p.item] = (totals[p.item] ?? 0) + p.qty;
+
     return {
+      kindness: {
+        cause: group.kindness?.cause ?? null,
+        goal: group.kindness?.goal ?? null,
+        total: pledges.reduce((n, p) => n + p.qty, 0),
+        totals,
+        cities: [...new Set(pledges.map((p) => p.city))],
+        recent: pledges
+          .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+          .slice(0, 12)
+          .map((p) => ({ name: p.name, city: p.city, item: p.item, qty: p.qty, createdAt: p.createdAt })),
+      },
       group: {
         id: group.id,
         name: group.name,
@@ -323,6 +348,32 @@ export class SantaService {
     }));
     await this.store.putAssignments(groupId, updates);
     return { ok: true, changed: changed.length, strategy };
+  }
+
+  async setKindness(user: User, groupId: string, body: any) {
+    const group = await this.requireGroup(groupId);
+    this.requireOrganizer(group, user);
+    await this.store.putGroup({ ...group, kindness: parseKindness(body) });
+    return { ok: true };
+  }
+
+  async pledge(user: User, groupId: string, body: any) {
+    const group = await this.requireGroup(groupId);
+    const me = await this.requireMember(group, user);
+    const item = String(body?.item);
+    if (!(PLEDGE_ITEMS as readonly string[]).includes(item)) throw new HttpError(400, 'Pick something to give.');
+    const qty = Math.round(Number(body?.qty ?? 1));
+    if (!Number.isFinite(qty) || qty < 1 || qty > 50) throw new HttpError(400, 'Pledge between 1 and 50.');
+    await this.store.putPledge(groupId, {
+      id: randomUUID(),
+      userId: user.id,
+      name: me.name,
+      city: me.city,
+      item,
+      qty,
+      createdAt: this.now().toISOString(),
+    });
+    return { ok: true };
   }
 
   async markShipped(user: User, groupId: string, body: any) {

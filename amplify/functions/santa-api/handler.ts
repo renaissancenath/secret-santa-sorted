@@ -6,6 +6,7 @@
 import type { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
 import { HttpError, SantaService, type User } from './service';
 import { DynamoStore } from './store';
+import { answerHelp } from './help';
 
 const service = new SantaService(new DynamoStore(process.env.SANTA_TABLE_NAME!));
 
@@ -35,10 +36,21 @@ const routes: Array<[string, RegExp, Route]> = [
   ['POST', /^\/groups\/([\w-]+)\/draw$/, (u, [id]) => service.runDraw(u, id)],
   ['POST', /^\/groups\/([\w-]+)\/dropout$/, (u, [id], b) => service.dropOut(u, id, b)],
   ['POST', /^\/groups\/([\w-]+)\/shipped$/, (u, [id], b) => service.markShipped(u, id, b)],
+  ['PUT', /^\/groups\/([\w-]+)\/kindness$/, (u, [id], b) => service.setKindness(u, id, b)],
+  ['POST', /^\/groups\/([\w-]+)\/pledges$/, (u, [id], b) => service.pledge(u, id, b)],
 ];
 
 export const handler = async (event: APIGatewayProxyEvent): Promise<APIGatewayProxyResult> => {
   if (event.httpMethod === 'OPTIONS') return json(204, {});
+
+  // The helper elf works before sign-in too (public, throttled route).
+  if (event.httpMethod === 'POST' && /\/help\/?$/.test(event.path || '')) {
+    try {
+      return json(200, await answerHelp(event.body ? JSON.parse(event.body) : {}));
+    } catch {
+      return json(400, { message: 'Body must be JSON.' });
+    }
+  }
   const claims = event.requestContext?.authorizer?.claims as Record<string, string> | undefined;
   if (!claims?.sub) return json(401, { message: 'Sign in first.' });
   const user: User = { id: claims.sub, email: claims.email };

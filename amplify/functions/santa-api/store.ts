@@ -7,6 +7,7 @@
  *   GROUP#<id>        EXCL#<giver>#<rcv>  one-way exclusion
  *   GROUP#<id>        ASSIGN#<giver>      who this giver buys for (only ever read by the Lambda)
  *   USER#<userId>     GROUP#<id>          "my groups" index
+ *   GROUP#<id>        PLEDGE#<ts>#<id>    Kindness Stocking pledge
  *   INVITE#<code>     META                invite code -> group id
  *
  * Only the Lambda role can read the table, so assignments never leave AWS except
@@ -32,6 +33,8 @@ export interface Group {
   inviteCode: string;
   status: 'open' | 'drawn';
   drawnAt?: string;
+  /** Kindness Stocking: what the group is collecting for, and how many items they hope to give. */
+  kindness?: { cause: string; goal: number };
   createdAt: string;
 }
 
@@ -58,6 +61,16 @@ export interface AssignmentItem {
   shippedAt?: string;
 }
 
+export interface Pledge {
+  id: string;
+  userId: string;
+  name: string;
+  city: string;
+  item: string;
+  qty: number;
+  createdAt: string;
+}
+
 export interface UserGroupRef {
   groupId: string;
   name: string;
@@ -79,6 +92,8 @@ export interface Store {
   putInvite(code: string, groupId: string): Promise<void>;
   listUserGroups(userId: string): Promise<UserGroupRef[]>;
   putUserGroup(userId: string, ref: UserGroupRef): Promise<void>;
+  listPledges(groupId: string): Promise<Pledge[]>;
+  putPledge(groupId: string, pledge: Pledge): Promise<void>;
 }
 
 const gpk = (id: string) => `GROUP#${id}`;
@@ -176,6 +191,12 @@ export class DynamoStore implements Store {
   putUserGroup(userId: string, ref: UserGroupRef) {
     return this.put(`USER#${userId}`, `GROUP#${ref.groupId}`, ref);
   }
+  listPledges(groupId: string) {
+    return this.query<Pledge>(gpk(groupId), 'PLEDGE#');
+  }
+  putPledge(groupId: string, pledge: Pledge) {
+    return this.put(gpk(groupId), `PLEDGE#${pledge.createdAt}#${pledge.id}`, pledge);
+  }
 }
 
 /** In-memory store with the same behaviour, used by the tests. */
@@ -186,6 +207,7 @@ export class MemoryStore implements Store {
   assignments = new Map<string, Map<string, AssignmentItem>>();
   invites = new Map<string, string>();
   userGroups = new Map<string, Map<string, UserGroupRef>>();
+  pledges = new Map<string, Map<string, Pledge>>();
 
   private bucket<T>(m: Map<string, Map<string, T>>, k: string) {
     if (!m.has(k)) m.set(k, new Map());
@@ -210,4 +232,6 @@ export class MemoryStore implements Store {
   async putInvite(code: string, gid: string) { this.invites.set(code, gid); }
   async listUserGroups(uid: string) { return [...this.bucket(this.userGroups, uid).values()]; }
   async putUserGroup(uid: string, ref: UserGroupRef) { this.bucket(this.userGroups, uid).set(ref.groupId, { ...ref }); }
+  async listPledges(gid: string) { return [...this.bucket(this.pledges, gid).values()].map((p) => ({ ...p })); }
+  async putPledge(gid: string, p: Pledge) { this.bucket(this.pledges, gid).set(p.id, { ...p }); }
 }
