@@ -4,7 +4,7 @@ import { api } from '../api';
 import { Parcel, Plus } from '../ui/Icons';
 
 /** Shrink a phone photo to at most 1280px JPEG before it goes to Amazon S3. */
-async function compress(file: File): Promise<Blob> {
+export async function compress(file: File): Promise<Blob> {
   const bitmap = await createImageBitmap(file);
   const scale = Math.min(1, 1280 / Math.max(bitmap.width, bitmap.height));
   const canvas = document.createElement('canvas');
@@ -77,7 +77,7 @@ export function SendGift({ groupId, toName, onSent }: { groupId: string; toName:
       </button>
       <input ref={input} type="file" accept="image/*" capture="environment" hidden onChange={(e) => pick(e.target.files?.[0])} />
       <label>
-        A line for the gift wall
+        Your note to them (it goes in the envelope with the photo)
         <input value={caption} maxLength={200} onChange={(e) => setCaption(e.target.value)} placeholder={`Wrapped and on its way to ${toName}`} />
       </label>
       <button className="btn red big" disabled={busy} onClick={send}>

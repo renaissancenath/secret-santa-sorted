@@ -1,10 +1,12 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
-import type { Spot } from './RoomScene';
+import { CSS3DObject, CSS3DRenderer } from 'three/examples/jsm/renderers/CSS3DRenderer.js';
+import type { Spot } from './spots';
 
 /**
  * The cozy home, in first person. You stand in a small wooden cottage at night:
@@ -25,10 +27,38 @@ const VIEWS: Record<Place, View> = {
   board: { pos: v(-2.2, 1.62, -0.2), look: v(-4, 1.7, -0.2) },
   fireplace: { pos: v(-1.6, 1.35, -0.7), look: v(-1.6, 0.85, -3) },
   tree: { pos: v(-1.3, 1.45, -0.2), look: v(-3.0, 1.15, -2.2) },
+  robot: { pos: v(2.2, 1.5, -0.9), look: v(3.2, 1.2, -2.2) },
+  music: { pos: v(0.45, 1.45, -1.6), look: v(0.45, 0.7, -2.55) },
   desk: { pos: v(1.6, 1.22, -1.62), look: v(1.6, 0.62, -2.75) },
-  door: { pos: v(2.5, 1.6, -0.4), look: v(5, 1.35, -0.4) },
+  door: { pos: v(5.3, 1.62, 0.4), look: v(12, 1.4, -1.5) },
   mailbox: { pos: v(4.9, 1.6, 0.6), look: v(6.6, 1.05, -0.5) },
 };
+/**
+ * Real, clickable screens placed in the 3D room: the laptop on the desk, the letter
+ * from the mailbox, the wardrobe mirror, the notice board and the card over the fireplace.
+ * They are HTML laid into 3D space with CSS3DRenderer, so everything happens in the house.
+ */
+export type SurfaceSpot = 'desk' | 'mailbox' | 'wardrobe' | 'board' | 'fireplace' | 'robot';
+type Surface = { center: THREE.Vector3; normal: THREE.Vector3; w: number; h: number; px: number };
+const SURFACES: Record<SurfaceSpot, Surface> = {
+  desk: { center: v(1.6, 1.084, -2.752), normal: v(0, Math.sin(0.12), Math.cos(0.12)), w: 0.78, h: 0.48, px: 1180 },
+  mailbox: { center: v(5.95, 1.42, -0.42), normal: v(-1, 0, 0.25).normalize(), w: 0.62, h: 0.78, px: 700 },
+  wardrobe: { center: v(-3.36, 1.25, 1.7), normal: v(1, 0, 0), w: 1.2, h: 0.98, px: 1100 },
+  board: { center: v(-3.93, 1.72, -0.2), normal: v(1, 0, 0), w: 1.5, h: 0.95, px: 1180 },
+  fireplace: { center: v(-1.6, 2.28, -2.58), normal: v(0, 0, 1), w: 1.0, h: 0.86, px: 980 },
+  robot: { center: v(3.2, 1.45, -2.2), normal: v(-0.75, 0, 1).normalize(), w: 0.85, h: 0.95, px: 640 },
+};
+const ROBOT_DOCK = v(3.25, 0, -1.55);
+export const isSurface = (s: string): s is SurfaceSpot => s in SURFACES;
+
+function frameView(sf: Surface, aspect: number, fov: number): View {
+  const t = Math.tan(THREE.MathUtils.degToRad(fov / 2));
+  const dH = sf.h / 0.86 / 2 / t;
+  const dW = sf.w / 0.9 / 2 / (t * aspect);
+  const d = Math.max(dH, dW);
+  return { pos: sf.center.clone().addScaledVector(sf.normal, d), look: sf.center.clone() };
+}
+
 const DOOR_IN: View = { pos: v(2.9, 1.6, -0.4), look: v(5, 1.4, -0.4) };
 const DOOR_OUT: View = { pos: v(4.7, 1.6, -0.4), look: v(6.6, 1.2, -0.4) };
 const DOOR_BACK: View = { pos: v(3.4, 1.6, -0.4), look: v(0, 1.4, -0.4) };
@@ -41,6 +71,8 @@ export const ANCHORS: Record<Spot, THREE.Vector3> = {
   desk: v(1.6, 1.15, -2.55),
   door: v(3.95, 2.45, -0.4),
   mailbox: v(3.95, 1.85, 0.25),
+  robot: v(0, 1.2, 0),
+  music: v(0.45, 1.0, -2.55),
 };
 
 // ---------- small texture helpers (all drawn in code) ----------
@@ -453,34 +485,41 @@ function buildHouse(scene: THREE.Scene) {
   const desk = new THREE.Group();
   desk.position.set(1.6, 0, -D);
   scene.add(desk);
-  box(1.5, 0.06, 0.72, wood, 0, 0.76, 0.4, desk);
+  box(1.7, 0.06, 0.8, wood, 0, 0.76, 0.42, desk);
   for (const [x, z] of [[-0.7, 0.1], [0.7, 0.1], [-0.7, 0.72], [0.7, 0.72]]) box(0.06, 0.76, 0.06, darkWood, x, 0.38, z, desk);
-  box(0.5, 0.18, 0.6, darkWood, 0.45, 0.64, 0.4, desk);
-  const letter = new THREE.Mesh(new THREE.PlaneGeometry(0.32, 0.42), new THREE.MeshStandardMaterial({ map: letterTex(), roughness: 0.9 }));
+  box(0.5, 0.16, 0.66, darkWood, 0.5, 0.65, 0.42, desk);
+  // laptop
+  const alu = std('#c9ccd3', { metalness: 0.6, roughness: 0.35 });
+  box(0.84, 0.025, 0.52, alu, 0, 0.802, 0.5, desk);
+  box(0.74, 0.004, 0.3, std('#2a2d33'), 0, 0.816, 0.46, desk);
+  const screenLid = new THREE.Group();
+  screenLid.position.set(0, 0.815, 0.26);
+  screenLid.rotation.x = -0.12;
+  desk.add(screenLid);
+  box(0.84, 0.54, 0.02, alu, 0, 0.27, 0, screenLid);
+  const screenMesh = box(0.8, 0.5, 0.004, glow('#1d2f55', 0.25), 0, 0.27, 0.012, screenLid);
+  screenMesh.name = 'screen';
+  const letter = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.32), new THREE.MeshStandardMaterial({ map: letterTex(), roughness: 0.9 }));
   letter.rotation.x = -Math.PI / 2;
-  letter.rotation.z = 0.08;
-  letter.position.set(-0.05, 0.795, 0.42);
+  letter.rotation.z = 0.25;
+  letter.position.set(-0.58, 0.795, 0.6);
   desk.add(letter);
-  const quill = new THREE.Mesh(new THREE.ConeGeometry(0.025, 0.3, 6), std('#f5f0e6'));
-  quill.rotation.set(Math.PI / 2.3, 0, -0.6);
-  quill.position.set(0.22, 0.83, 0.5);
-  desk.add(quill);
   // lamp
-  box(0.14, 0.03, 0.14, std('#2c4f7a'), -0.55, 0.8, 0.25, desk);
+  box(0.14, 0.03, 0.14, std('#2c4f7a'), -0.68, 0.8, 0.2, desk);
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.35, 8), std('#c9a34a', { metalness: 0.6 }));
-  stem.position.set(-0.55, 0.97, 0.25);
+  stem.position.set(-0.68, 0.97, 0.2);
   desk.add(stem);
   const shade = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.16, 20, 1, true), new THREE.MeshStandardMaterial({ color: '#f2c14e', emissive: '#f2a93e', emissiveIntensity: 1.2, side: THREE.DoubleSide }));
-  shade.position.set(-0.55, 1.18, 0.25);
+  shade.position.set(-0.68, 1.18, 0.2);
   desk.add(shade);
-  const lampLight = new THREE.PointLight('#ffc773', 2.2, 3.5, 1.6);
-  lampLight.position.set(1.05, 1.05, -2.7);
+  const lampLight = new THREE.PointLight('#ffc773', 1.1, 3, 1.8);
+  lampLight.position.set(0.85, 1.12, -2.85);
   scene.add(lampLight);
   const deskMug = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.1, 16), std('#1f5c45'));
-  deskMug.position.set(0.45, 0.84, 0.3);
+  deskMug.position.set(0.66, 0.84, 0.55);
   desk.add(deskMug);
   // envelopes stack
-  for (let i = 0; i < 3; i++) box(0.24, 0.01, 0.16, std(['#f3e5c8', '#e7d2a8', '#f6ecd8'][i]), -0.4 + i * 0.01, 0.8 + i * 0.012, 0.6, desk).rotation.y = rand(-0.2, 0.2);
+  
   // chair
   const dchair = new THREE.Group();
   dchair.position.set(0, 0, 1.15);
@@ -534,13 +573,13 @@ function buildHouse(scene: THREE.Scene) {
 
   // ---------- Notice board ----------
   const board = new THREE.Group();
-  board.position.set(-W + 0.04, 1.75, -0.2);
+  board.position.set(-W + 0.04, 1.72, -0.2);
   board.rotation.y = Math.PI / 2;
   scene.add(board);
-  box(1.2, 0.85, 0.05, darkWood, 0, 0, 0, board);
-  box(1.1, 0.75, 0.03, std('#c19463'), 0, 0, 0.02, board);
+  box(1.66, 1.1, 0.05, darkWood, 0, 0, 0, board);
+  box(1.56, 1.0, 0.03, std('#c19463'), 0, 0, 0.02, board);
   const noteCols = ['#fbf3e1', '#ffe9a8', '#f7d6dc', '#d9efe3', '#fbf3e1'];
-  const notes: [number, number, number][] = [[-0.35, 0.15, 0.08], [0.05, 0.2, -0.05], [0.38, 0.12, 0.1], [-0.25, -0.18, -0.06], [0.2, -0.17, 0.05]];
+  const notes: [number, number, number][] = [[-0.5, 0.2, 0.08], [0.05, 0.25, -0.05], [0.52, 0.17, 0.1], [-0.35, -0.22, -0.06], [0.3, -0.24, 0.05]];
   notes.forEach(([x, y, r], i) => {
     const n = box(0.26, 0.24, 0.005, std(noteCols[i]), x, y, 0.04, board);
     n.rotation.z = r;
@@ -549,7 +588,7 @@ function buildHouse(scene: THREE.Scene) {
     board.add(pin);
   });
   const top = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.12), new THREE.MeshStandardMaterial({ map: labelTex('TOP SANTAS', '#8e1b2a', '#fbf3e1', 256, 64, 'bold 28px Bricolage Grotesque, sans-serif') }));
-  top.position.set(0, 0.48, 0.03);
+  top.position.set(0, 0.62, 0.03);
   board.add(top);
   hits.push({ spot: 'board', objects: [board] });
 
@@ -700,6 +739,81 @@ function buildHouse(scene: THREE.Scene) {
     p.needsUpdate = true;
   });
 
+  // ---------- Music box on the side table ----------
+  const music = new THREE.Group();
+  music.position.set(0.45, 0.575, -2.55);
+  scene.add(music);
+  box(0.24, 0.12, 0.17, std('#7a1f2b', { roughness: 0.4 }), 0, 0.06, 0, music);
+  box(0.25, 0.02, 0.18, std('#e0b44a', { metalness: 0.7, roughness: 0.3 }), 0, 0.125, 0, music);
+  const crank = box(0.02, 0.02, 0.08, std('#e0b44a', { metalness: 0.7 }), 0.13, 0.07, 0, music);
+  const spinner = new THREE.Group();
+  spinner.position.set(0, 0.14, 0);
+  music.add(spinner);
+  const miniTree = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.12, 10), std('#1f6b45'));
+  miniTree.position.y = 0.07;
+  spinner.add(miniTree);
+  const miniStar = new THREE.Mesh(new THREE.SphereGeometry(0.012, 8, 8), glow('#ffd34d', 3));
+  miniStar.position.y = 0.14;
+  spinner.add(miniStar);
+  const notesGlow = new THREE.PointLight('#ffd08a', 0, 1.2, 2);
+  notesGlow.position.set(0, 0.3, 0);
+  music.add(notesGlow);
+  hits.push({ spot: 'music', objects: [music] });
+
+  // ---------- Jingle, the robot pet ----------
+  const robot = new THREE.Group();
+  scene.add(robot);
+  const shell = std('#eef1f6', { roughness: 0.35, metalness: 0.1 });
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.16, 0.16, 6, 16), shell);
+  body.position.y = 0.42;
+  robot.add(body);
+  box(0.2, 0.06, 0.02, std('#b3122e'), 0, 0.46, 0.155, robot); // scarf band
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.17, 20, 16), shell);
+  head.position.y = 0.74;
+  head.scale.set(1.15, 0.95, 1);
+  robot.add(head);
+  const face = new THREE.Mesh(new THREE.SphereGeometry(0.15, 20, 16, -0.9, 1.8, 0.75, 1.3), std('#11203a', { roughness: 0.2 }));
+  face.position.set(0, 0.74, 0.03);
+  face.scale.set(1.15, 0.95, 1);
+  robot.add(face);
+  const eyes: THREE.Mesh[] = [];
+  for (const x of [-0.06, 0.06]) {
+    const e = new THREE.Mesh(new THREE.SphereGeometry(0.025, 10, 10), glow('#7fe0ff', 3));
+    e.position.set(x, 0.76, 0.175);
+    e.scale.set(1, 1.3, 0.5);
+    robot.add(e);
+    eyes.push(e);
+  }
+  const hat = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.2, 14), std('#c8102e'));
+  hat.position.set(0.03, 0.96, 0);
+  hat.rotation.z = -0.35;
+  robot.add(hat);
+  const pom = new THREE.Mesh(new THREE.SphereGeometry(0.035, 10, 10), std('#ffffff'));
+  pom.position.set(0.1, 1.05, 0);
+  robot.add(pom);
+  for (const x of [-0.2, 0.2]) {
+    const arm = new THREE.Mesh(new THREE.CapsuleGeometry(0.035, 0.12, 4, 8), shell);
+    arm.position.set(x, 0.42, 0);
+    arm.rotation.z = x > 0 ? 0.4 : -0.4;
+    robot.add(arm);
+  }
+  const thruster = new THREE.Mesh(new THREE.SphereGeometry(0.06, 12, 12), glow('#7fe0ff', 2));
+  thruster.position.y = 0.2;
+  thruster.scale.set(1, 0.4, 1);
+  robot.add(thruster);
+  const robotGlow = new THREE.PointLight('#7fe0ff', 0.6, 1.5, 2);
+  robotGlow.position.y = 0.15;
+  robot.add(robotGlow);
+  const dock = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.32, 0.05, 24), std('#2a2d33', { metalness: 0.5, roughness: 0.4 }));
+  dock.position.set(ROBOT_DOCK.x, 0.025, ROBOT_DOCK.z);
+  scene.add(dock);
+  const dockRing = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.012, 8, 32), glow('#7fe0ff', 2));
+  dockRing.rotation.x = Math.PI / 2;
+  dockRing.position.set(ROBOT_DOCK.x, 0.055, ROBOT_DOCK.z);
+  scene.add(dockRing);
+  robot.position.set(-0.8, 0, 0.6);
+  hits.push({ spot: 'robot', objects: [robot] });
+
   // ---------- room lighting ----------
   scene.add(new THREE.HemisphereLight('#ffe1bd', '#3a2216', 0.55));
   const ceilingWarm = new THREE.PointLight('#ffd9a8', 1.6, 9, 1.4);
@@ -711,6 +825,11 @@ function buildHouse(scene: THREE.Scene) {
     anim,
     door: doorPivot,
     flag: flagPivot,
+    robot,
+    eyes,
+    spinner,
+    crank,
+    notesGlow,
     peek,
     setPresents(n: number) {
       presents.clear();
@@ -762,6 +881,8 @@ const USE_AT: Record<Spot, THREE.Vector3> = {
   desk: v(1.6, 0.8, -2.5),
   door: v(4, 1.2, -0.4),
   mailbox: v(6.6, 1.1, -0.5),
+  robot: v(0, 0.6, 0),
+  music: v(0.45, 0.7, -2.55),
 };
 
 const MAILBOX_OUT = v(6.6, 1.85, -0.5);
@@ -770,25 +891,35 @@ export type Goal = { spot: Spot | 'home' | null; n: number };
 
 export default function House3D({
   goal,
-  paused,
+  active,
+  renderSurface,
+  onLeave,
   onArrive,
   onPick,
   unread,
   presents,
   labels,
+  musicOn,
 }: {
   goal: Goal;
-  paused: boolean;
+  active: SurfaceSpot | null;
+  renderSurface: (s: SurfaceSpot) => ReactNode;
+  onLeave: () => void;
   onArrive: (s: Spot) => void;
   onPick: (s: Spot) => void;
   unread: number;
   presents: number;
   labels: Record<Spot, string>;
+  musicOn: boolean;
 }) {
+  const paused = active !== null;
+  const musicRef = useRef(musicOn);
+  musicRef.current = musicOn;
+  const [surfaceEls, setSurfaceEls] = useState<Partial<Record<SurfaceSpot, HTMLDivElement>>>({});
   const mount = useRef<HTMLDivElement>(null);
-  const ctl = useRef<{ go: (s: Spot | 'home') => void; stand: () => void; setUnread: (n: number) => void; setPresents: (n: number) => void; setPaused: (p: boolean) => void } | null>(null);
-  const cb = useRef({ onArrive, onPick });
-  cb.current = { onArrive, onPick };
+  const ctl = useRef<{ go: (s: Spot | 'home') => void; stand: () => void; setUnread: (n: number) => void; setPresents: (n: number) => void; setPaused: (p: boolean) => void; setActive: (s: SurfaceSpot | null) => void } | null>(null);
+  const cb = useRef({ onArrive, onPick, onLeave });
+  cb.current = { onArrive, onPick, onLeave };
   const [near, setNear] = useState<Spot | null>(null);
   const [stick, setStick] = useState<{ x: number; y: number; dx: number; dy: number } | null>(null);
   const [touch, setTouch] = useState(() => window.matchMedia('(pointer: coarse)').matches);
@@ -812,14 +943,38 @@ export default function House3D({
 
     const composer = new EffectComposer(renderer);
     composer.addPass(new RenderPass(scene, camera));
-    composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.55, 0.6, 0.82));
+    composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.5, 0.55, 0.9));
     composer.addPass(new OutputPass());
+
+    // HTML screens placed in the room
+    const cssRenderer = new CSS3DRenderer();
+    cssRenderer.domElement.className = 'house-css3d';
+    el.appendChild(cssRenderer.domElement);
+    const cssScene = new THREE.Scene();
+    const els: Partial<Record<SurfaceSpot, HTMLDivElement>> = {};
+    (Object.keys(SURFACES) as SurfaceSpot[]).forEach((k) => {
+      const sf = SURFACES[k];
+      const div = document.createElement('div');
+      div.className = `surface surface-${k}`;
+      div.style.width = `${sf.px}px`;
+      div.style.height = `${Math.round((sf.px * sf.h) / sf.w)}px`;
+      div.style.display = 'none';
+      const obj = new CSS3DObject(div);
+      obj.position.copy(sf.center).addScaledVector(sf.normal, 0.006);
+      obj.lookAt(sf.center.clone().addScaledVector(sf.normal, 2));
+      obj.scale.setScalar(sf.w / sf.px);
+      cssScene.add(obj);
+      els[k] = div;
+    });
+    setSurfaceEls(els);
+    let activeSurface: SurfaceSpot | null = null;
 
     const resize = () => {
       const w = el.clientWidth;
       const h = el.clientHeight;
       renderer.setSize(w, h);
       composer.setSize(w, h);
+      cssRenderer.setSize(w, h);
       camera.aspect = w / h;
       camera.fov = w / h < 0.9 ? 80 : 64;
       camera.updateProjectionMatrix();
@@ -844,10 +999,11 @@ export default function House3D({
     let paused = false;
     const go = (s: Spot | 'home') => {
       const outside = pos.x > 4.2;
+      const goingOut = s === 'mailbox' || s === 'door';
       const steps: View[] = [];
-      if (outside && s !== 'mailbox') steps.push(DOOR_OUT, DOOR_BACK);
-      if (!outside && s === 'mailbox') steps.push(DOOR_IN, DOOR_OUT);
-      steps.push(VIEWS[s]);
+      if (outside && !goingOut) steps.push(DOOR_OUT, DOOR_BACK);
+      if (!outside && goingOut) steps.push(DOOR_IN, DOOR_OUT);
+      steps.push(s !== 'home' && isSurface(s) ? frameView(SURFACES[s], camera.aspect, camera.fov) : VIEWS[s]);
       const now = performance.now();
       let prev: View = { pos: pos.clone(), look: pos.clone().add(dirOf(yaw, pitch)) };
       let t = now;
@@ -880,6 +1036,17 @@ export default function House3D({
       setPaused: (p) => {
         paused = p;
       },
+      setActive: (sp) => {
+        if (activeSurface && els[activeSurface]) {
+          els[activeSurface]!.style.display = 'none';
+          els[activeSurface]!.classList.remove('on');
+        }
+        activeSurface = sp;
+        if (sp && els[sp]) {
+          els[sp]!.style.display = 'block';
+          requestAnimationFrame(() => els[sp]?.classList.add('on'));
+        }
+      },
     };
 
     // ---- input ----
@@ -890,6 +1057,10 @@ export default function House3D({
     };
     let nearSpot: Spot | null = null;
     const onKeyDown = (e: KeyboardEvent) => {
+      if (paused && e.key === 'Escape') {
+        cb.current.onLeave();
+        return;
+      }
       if (paused || typing(e)) return;
       const k = e.key.toLowerCase();
       if (['w', 'a', 's', 'd', 'q', 'e', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright', ' ', 'enter'].includes(k)) e.preventDefault();
@@ -992,6 +1163,9 @@ export default function House3D({
     document.addEventListener('visibilitychange', onVis);
     let bobT = 0;
     let doorOpen = 0;
+    const robotTarget = house.robot.position.clone();
+    let robotWait = 1;
+    let blink = 3;
     let shownNear: Spot | null = null;
 
     const frame = () => {
@@ -1019,6 +1193,8 @@ export default function House3D({
           else if (goalSpot) {
             const s = goalSpot;
             goalSpot = null;
+            // hold still right here while the screen opens
+            if (isSurface(s)) paused = true;
             cb.current.onArrive(s);
           }
         }
@@ -1076,6 +1252,52 @@ export default function House3D({
       house.peek.visible = unreadN > 0;
       for (const fn of house.anim) fn(t);
 
+      // Jingle the robot: wanders the room, flies to its dock when you want help
+      const rb = house.robot;
+      const wantDock = activeSurface === 'robot' || goalSpot === 'robot';
+      if (wantDock) robotTarget.copy(ROBOT_DOCK);
+      else if (rb.position.distanceTo(robotTarget) < 0.05) {
+        robotWait -= dt;
+        if (robotWait <= 0) {
+          for (let i = 0; i < 20; i++) {
+            const x = rand(-3, 3);
+            const z = rand(-2.0, 2.4);
+            if (walkable(x, z) && Math.hypot(x - pos.x, z - pos.z) > 1.2) {
+              robotTarget.set(x, 0, z);
+              break;
+            }
+          }
+          robotWait = rand(1.5, 4);
+        }
+      }
+      const toT = new THREE.Vector3(robotTarget.x - rb.position.x, 0, robotTarget.z - rb.position.z);
+      const dist = toT.length();
+      let faceYaw = rb.rotation.y;
+      if (dist > 0.04) {
+        const sp = (wantDock ? 1.6 : 0.6) * dt;
+        rb.position.addScaledVector(toT.normalize(), Math.min(sp, dist));
+        faceYaw = Math.atan2(toT.x, toT.z);
+      } else if (wantDock || Math.hypot(pos.x - rb.position.x, pos.z - rb.position.z) < 3) {
+        faceYaw = Math.atan2(pos.x - rb.position.x, pos.z - rb.position.z);
+      }
+      let dy = faceYaw - rb.rotation.y;
+      dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+      rb.rotation.y += dy * Math.min(1, dt * 5);
+      rb.position.y = 0.06 + Math.sin(t * 2.2) * 0.04;
+      blink -= dt;
+      const eyeS = blink < 0.12 ? 0.15 : 1.3;
+      if (blink < 0) blink = rand(2, 5);
+      house.eyes.forEach((e) => (e.scale.y = eyeS));
+      ANCHORS.robot.set(rb.position.x, 1.25, rb.position.z);
+      USE_AT.robot.set(rb.position.x, 0.6, rb.position.z);
+
+      // the music box spins while music plays
+      if (musicRef.current) {
+        house.spinner.rotation.y += dt * 1.6;
+        house.crank.rotation.x += dt * 4;
+        house.notesGlow.intensity = 0.8 + Math.sin(t * 6) * 0.3;
+      } else house.notesGlow.intensity = 0;
+
       camera.position.copy(pos);
       if (moving && !reduce) {
         bobT += dt * 9;
@@ -1083,6 +1305,7 @@ export default function House3D({
       }
       camera.lookAt(pos.clone().add(dirOf(yaw, pitch)));
       composer.render();
+      if (activeSurface) cssRenderer.render(cssScene, camera);
 
       const r = cvs.getBoundingClientRect();
       (Object.keys(ANCHORS) as Spot[]).forEach((s) => {
@@ -1115,6 +1338,7 @@ export default function House3D({
         (Array.isArray(mat) ? mat : mat ? [mat] : []).forEach((x) => x.dispose());
       });
       el.removeChild(cvs);
+      el.removeChild(cssRenderer.domElement);
       ctl.current = null;
     };
   }, []);
@@ -1124,8 +1348,9 @@ export default function House3D({
   }, [goal]);
   useEffect(() => {
     ctl.current?.setPaused(paused);
+    ctl.current?.setActive(active);
     if (!paused) ctl.current?.stand();
-  }, [paused]);
+  }, [paused, active]);
   useEffect(() => {
     ctl.current?.setUnread(unread);
   }, [unread]);
@@ -1160,6 +1385,12 @@ export default function House3D({
         <div className="joystick" style={{ left: stick.x, top: stick.y }}>
           <span style={{ transform: `translate(${stick.dx * 34}px, ${stick.dy * 34}px)` }} />
         </div>
+      )}
+      {active && surfaceEls[active] && createPortal(<div className="surface-inner">{renderSurface(active)}</div>, surfaceEls[active]!)}
+      {paused && (
+        <button className="step-back" onClick={onLeave}>
+          <kbd>Esc</kbd> Step back
+        </button>
       )}
       {!paused && (
         <div className="controls-hint">

@@ -1,14 +1,17 @@
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { api, type BoardRow, type GroupView, type HomeData, type MailItem } from '../api';
-import { SPOT_LABEL, type Spot } from './RoomScene';
-import House3D, { type Goal } from './House3D';
+import { SPOT_LABEL, type Spot } from './spots';
+import House3D, { isSurface, type Goal, type SurfaceSpot } from './House3D';
+import Laptop, { GoodDeeds, SleighCatch, type LaptopTab } from './Laptop';
+import ChatWidget from '../chat/ChatWidget';
+import { isPlaying, onMusicChange, startMusic, stopMusic } from '../audio/music';
 import Avatar from './Avatar';
 import Wardrobe from './Wardrobe';
 import Home, { daysUntil, money } from '../Home';
 import { GiftWall, KindnessStocking, MyWishlist, OrganiserPanel, RevealBoard, RevealCard } from '../GroupPage';
 import { ProofPhoto, SendGift } from './Photos';
 import { DEFAULT_AVATAR } from '../../amplify/functions/santa-api/avatar';
-import { playChime } from '../audio/music';
+import { playChime, playBell } from '../audio/music';
 import Confetti from '../ui/Confetti';
 import { Close, Envelope, Gift, Hat, Parcel, People, Scroll, Stocking, Tree, Door, Arrow } from '../ui/Icons';
 
@@ -28,7 +31,11 @@ export default function Room({ inviteCode }: { inviteCode?: string }) {
   const [home, setHome] = useState<HomeData | null>(null);
   const [error, setError] = useState('');
   const [goal, setGoal] = useState<Goal>({ spot: null, n: 0 });
-  const [panel, setPanel] = useState<Spot | null>(null);
+  const [panel, setPanel] = useState<SurfaceSpot | null>(null);
+  const [laptopTab, setLaptopTab] = useState<LaptopTab>('letters');
+  const [question, setQuestion] = useState<string | undefined>(undefined);
+  const [musicOn, setMusicOn] = useState(isPlaying());
+  const lastUnread = useRef<number | null>(null);
   const [toastText, setToastText] = useState<string | null>(null);
   const [burst, setBurst] = useState(0);
 
@@ -60,18 +67,53 @@ export default function Room({ inviteCode }: { inviteCode?: string }) {
   }, []);
 
   function walkTo(spot: Spot) {
+    if (spot === 'music') {
+      if (isPlaying()) stopMusic();
+      else startMusic();
+      return;
+    }
+    if (spot === 'tree') {
+      setLaptopTab('exchanges');
+      spot = 'desk';
+    }
     setPanel(null);
     setGoal((g) => ({ spot, n: g.n + 1 }));
   }
 
+  // Inside the house there are no corner buttons: the music box and Jingle the robot live in the room.
+  useEffect(() => {
+    document.body.classList.add('in-house');
+    const off = onMusicChange(setMusicOn);
+    const onAsk = (e: Event) => {
+      setQuestion((e as CustomEvent<string>).detail);
+      walkTo('robot');
+    };
+    window.addEventListener('ask-jingle', onAsk);
+    return () => {
+      document.body.classList.remove('in-house');
+      off();
+      window.removeEventListener('ask-jingle', onAsk);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const look = home?.profile?.avatar ?? DEFAULT_AVATAR;
-  const unread = home?.mail.filter((m) => m.kind !== 'todo').length ?? 0;
+  const welcomeKey = `welcomeRead:${home?.profile?.userId ?? ''}`;
+  const [welcomeRead, setWelcomeRead] = useState(() => !!localStorage.getItem(welcomeKey));
+  useEffect(() => setWelcomeRead(!!localStorage.getItem(welcomeKey)), [welcomeKey]);
+  const unread = (home?.mail.filter((m) => m.kind !== 'todo').length ?? 0) + (home?.profile && !welcomeRead ? 1 : 0);
+  // A bell rings when new mail arrives.
+  useEffect(() => {
+    if (!home) return;
+    if (lastUnread.current !== null && unread > lastUnread.current) playBell();
+    lastUnread.current = unread;
+  }, [unread, home]);
   const done = () => {
     load();
   };
 
   return (
-    <div className="room-page">
+    <div className={`room-page ${panel ? "using" : ""}`}>
       <Confetti fire={burst} />
       <div className="hud">
         <button className="me-chip" onClick={() => walkTo('wardrobe')}>
@@ -92,56 +134,86 @@ export default function Room({ inviteCode }: { inviteCode?: string }) {
 
       <House3D
         goal={goal}
-        paused={!!panel}
+        active={panel}
         onPick={walkTo}
-        onArrive={(spot) => setPanel(spot)}
+        onArrive={(spot) => {
+          if (isSurface(spot)) setPanel(spot);
+        }}
+        onLeave={() => {
+          if (panel === 'wardrobe' && !home?.profile) return;
+          setPanel(null);
+          setQuestion(undefined);
+        }}
         unread={unread}
         presents={home?.groups.length ?? 0}
         labels={SPOT_LABEL}
+        musicOn={musicOn}
+        renderSurface={(s) =>
+          !home ? null : s === 'desk' ? (
+            <Laptop tab={laptopTab} setTab={setLaptopTab} home={home}>
+              {laptopTab === 'letters' && <Desk home={home} onChange={done} />}
+              {laptopTab === 'exchanges' && <TreePanel home={home} onNew={() => setLaptopTab('letters')} />}
+              {laptopTab === 'join' && (
+                <div className="os-pad">
+                  <h3>Join a friend's exchange</h3>
+                  <p className="hint">Got a six-letter code from a friend? Type it here.</p>
+                  <Home only="join" inviteCode={inviteCode} profile={home.profile} />
+                </div>
+              )}
+              {laptopTab === 'top' && <Board home={home} />}
+              {laptopTab === 'deeds' && <GoodDeeds onPosted={(p) => { toast(`Thank you for spreading warmth. +${p} points`); load(); }} />}
+              {laptopTab === 'games' && <SleighCatch />}
+            </Laptop>
+          ) : s === 'mailbox' ? (
+            <div className="paper-surface">
+              <h2 className="surface-title">Mailbox</h2>
+              <Mailbox
+                home={home}
+                onChange={done}
+                goDesk={() => walkTo('desk')}
+                welcome={!!home.profile}
+                welcomeRead={welcomeRead}
+                onWelcomeRead={() => {
+                  localStorage.setItem(welcomeKey, '1');
+                  setWelcomeRead(true);
+                }}
+              />
+            </div>
+          ) : s === 'wardrobe' ? (
+            <div className="mirror-surface">
+              <h2 className="surface-title">{home.profile ? 'Wardrobe' : 'Make yourself at home'}</h2>
+              <Wardrobe
+                profile={home.profile}
+                onSaved={(first) => {
+                  load();
+                  if (first) {
+                    toast('Welcome home! There is a letter for you in the mailbox.');
+                    setPanel(null);
+                    setGoal((g) => ({ spot: 'home', n: g.n + 1 }));
+                  } else toast('Looking festive.');
+                }}
+              />
+            </div>
+          ) : s === 'board' ? (
+            <div className="cork-surface">
+              <Board home={home} />
+            </div>
+          ) : s === 'fireplace' ? (
+            <div className="card-surface">
+              <h2 className="surface-title">Kindness Stocking</h2>
+              <Fireplace home={home} onChange={done} />
+            </div>
+          ) : (
+            <div className="robot-surface">
+              <ChatWidget embedded initial={question} />
+            </div>
+          )
+        }
       />
       {!panel && home && unread > 0 && <div className="mail-banner">You've got mail. Head out the front door to the mailbox.</div>}
 
-      <nav className="dock" aria-label="Rooms">
-        {DOCK.map(({ spot, icon: I }) => (
-          <button key={spot} onClick={() => walkTo(spot)} className={panel === spot ? 'on' : ''}>
-            <I size={22} />
-            <span>{SPOT_LABEL[spot]}</span>
-            {spot === 'mailbox' && unread > 0 && <b className="dock-badge">{unread}</b>}
-          </button>
-        ))}
-      </nav>
-
       {error && <p className="error on-dark">{error}</p>}
       {toastText && <div className="toast">{toastText}</div>}
-
-      {panel && home && (
-        <Sheet title={panel === 'wardrobe' && !home.profile ? 'Make yourself at home' : SPOT_LABEL[panel]} onClose={() => (home.profile || panel !== 'wardrobe' ? setPanel(null) : undefined)}>
-          {panel === 'wardrobe' && (
-            <Wardrobe
-              profile={home.profile}
-              onSaved={(first) => {
-                load();
-                if (first) {
-                  toast('Welcome home!');
-                  setPanel(null);
-                  setGoal((g) => ({ spot: 'home', n: g.n + 1 }));
-                } else toast('Looking festive.');
-              }}
-            />
-          )}
-          {panel === 'mailbox' && <Mailbox home={home} onChange={done} goDesk={() => walkTo('desk')} />}
-          {panel === 'desk' && <Desk home={home} onChange={done} />}
-          {panel === 'tree' && <TreePanel home={home} />}
-          {panel === 'fireplace' && <Fireplace home={home} onChange={done} />}
-          {panel === 'board' && <Board home={home} />}
-          {panel === 'door' && (
-            <div>
-              <p className="hint">Got a code from a friend? Step out and join their exchange.</p>
-              <Home only="join" inviteCode={inviteCode} profile={home.profile} />
-            </div>
-          )}
-        </Sheet>
-      )}
     </div>
   );
 }
@@ -213,9 +285,35 @@ const firstActive = (home: HomeData, filter?: (g: HomeData['groups'][number]) =>
   home.groups.find((g) => g.active && (!filter || filter(g)))?.id ?? null;
 
 /* ---------------- Mailbox ---------------- */
-function Mailbox({ home, onChange, goDesk }: { home: HomeData; onChange: () => void; goDesk: () => void }) {
+function Mailbox({
+  home,
+  onChange,
+  goDesk,
+  welcome,
+  welcomeRead,
+  onWelcomeRead,
+}: {
+  home: HomeData;
+  onChange: () => void;
+  goDesk: () => void;
+  welcome: boolean;
+  welcomeRead: boolean;
+  onWelcomeRead: () => void;
+}) {
   const [tab, setTab] = useState<'in' | 'out'>('in');
   const [open, setOpen] = useState<MailItem | null>(null);
+  const [welcomeOpen, setWelcomeOpen] = useState(false);
+
+  if (welcomeOpen) {
+    return (
+      <div>
+        <button className="back-link" onClick={() => setWelcomeOpen(false)}>
+          ← All letters
+        </button>
+        <WelcomeLetter name={home.profile?.name ?? 'friend'} />
+      </div>
+    );
+  }
 
   if (open) {
     return (
@@ -239,8 +337,26 @@ function Mailbox({ home, onChange, goDesk }: { home: HomeData; onChange: () => v
         </button>
       </div>
       {tab === 'in' ? (
-        home.mail.length ? (
+        home.mail.length || welcome ? (
           <ul className="envelopes">
+            {welcome && (
+              <li>
+                <button
+                  className={`envelope welcome ${welcomeRead ? 'read' : ''}`}
+                  onClick={() => {
+                    setWelcomeOpen(true);
+                    onWelcomeRead();
+                  }}
+                >
+                  <span className="seal"><Gift size={20} /></span>
+                  <span className="env-text">
+                    <strong>Welcome to your new home!</strong>
+                    <small>From Jingle, your robot helper</small>
+                  </span>
+                  <Arrow size={18} />
+                </button>
+              </li>
+            )}
             {home.mail.map((m, i) => (
               <li key={m.id} style={{ animationDelay: `${i * 70}ms` }}>
                 <button className={`envelope ${m.kind}`} onClick={() => (m.kind === 'todo' ? goDesk() : setOpen(m))}>
@@ -260,6 +376,24 @@ function Mailbox({ home, onChange, goDesk }: { home: HomeData; onChange: () => v
       ) : (
         <SendTab home={home} onChange={onChange} />
       )}
+    </div>
+  );
+}
+
+function WelcomeLetter({ name }: { name: string }) {
+  return (
+    <div className="welcome-letter">
+      <p className="dear">Dear {name},</p>
+      <p>Welcome to your cottage. This is where your Secret Santa lives this winter. Here is how it works:</p>
+      <ol>
+        <li><b>The laptop</b> on the writing desk: start an exchange with friends in any city, set a budget, join with a friend's code, write your letter to Santa, see Top Santas and play Sleigh Catch.</li>
+        <li><b>Names get drawn.</b> A letter with the name of the person you're gifting arrives here in the mailbox. Nobody else sees it, not even the organiser.</li>
+        <li><b>Send your gift</b> for real, then come back to the mailbox, write a note and add a photo as proof. Your friend gets it with a bell ring.</li>
+        <li><b>The fireplace</b> holds the Kindness Stocking: pledge blankets or meals for people who need them. On the laptop, <b>Good Deeds</b> is where everyone shares kind things they did this Christmas.</li>
+        <li><b>The music box</b> on the little table plays Christmas music. The <b>wardrobe</b> changes your outfit.</li>
+      </ol>
+      <p>Stuck anywhere? Tap me, the little robot rolling around your home. I'm always happy to help.</p>
+      <p className="sign">Merry Christmas,<br />Jingle</p>
     </div>
   );
 }
@@ -411,10 +545,16 @@ function Desk({ home, onChange }: { home: HomeData; onChange: () => void }) {
 }
 
 /* ---------------- Tree ---------------- */
-function TreePanel({ home }: { home: HomeData }) {
-  if (!home.groups.length) return <p className="empty-note">No presents under the tree yet. Start an exchange at the desk.</p>;
+function TreePanel({ home, onNew }: { home: HomeData; onNew: () => void }) {
+  if (!home.groups.length)
+    return (
+      <div className="os-pad">
+        <p className="empty-note">No presents under the tree yet.</p>
+        <button className="btn" onClick={onNew}>Start an exchange</button>
+      </div>
+    );
   return (
-    <ul className="tags in-sheet">
+    <ul className="tags in-sheet os-pad">
       {home.groups.map((g, i) => {
         const d = daysUntil(g.exchangeDate);
         return (

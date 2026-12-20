@@ -61,6 +61,20 @@ export interface HomeData {
   mail: MailItem[];
 }
 
+export type DeedPost = {
+  id: string;
+  createdAt: string;
+  name: string;
+  city: string;
+  avatar?: unknown;
+  kind: 'deed' | 'memory';
+  text: string;
+  photoKey?: string;
+  cheers: number;
+  cheered: boolean;
+  mine: boolean;
+};
+
 export interface BoardRow {
   rank: number;
   userId: string;
@@ -167,6 +181,9 @@ export const api = {
   home: () => call<HomeData>('GET', '/home'),
   me: () => call<{ profile: Profile | null; stats: MyStats }>('GET', '/me'),
   saveMe: (body: { name: string; city: string; avatar: AvatarLook }) => call<{ profile: Profile; stats: MyStats }>('PUT', '/me', body),
+  deeds: () => call<{ deeds: DeedPost[]; totalDeeds: number }>('GET', '/deeds'),
+  postDeed: (body: { kind: 'deed' | 'memory'; text: string; photoKey?: string }) => call<{ ok: true; points: number; id: string }>('POST', '/deeds', body),
+  cheerDeed: (id: string, createdAt: string) => call<{ ok: true; cheers: number }>('POST', '/deeds/cheer', { id, createdAt }),
   leaderboard: () => call<{ top: BoardRow[]; me: BoardRow | null; players: number }>('GET', '/leaderboard'),
   setKindness: (id: string, body: { cause: string; goal: number } | null) => call('PUT', `/groups/${id}/kindness`, body ?? {}),
   pledge: (id: string, body: { item: PledgeItem; qty: number }) => call<{ ok: true; points: number }>('POST', `/groups/${id}/pledges`, body),

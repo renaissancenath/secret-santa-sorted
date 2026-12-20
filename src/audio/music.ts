@@ -213,3 +213,13 @@ export async function playChime() {
   ['C5', 'E5', 'G5', 'C5'].forEach((n, i) => bell(NOTE[n] * (i === 3 ? 2 : 1), t + i * 0.09, 0.6, 0.14));
   for (let i = 0; i < 6; i++) sleigh(t + i * 0.06, 0.04);
 }
+
+/** A little mail bell: ding-ding, ding. Used when new letters arrive. */
+export async function playBell() {
+  setup();
+  await ctx!.resume().catch(() => {});
+  master!.gain.setValueAtTime(0.55, ctx!.currentTime);
+  const t = ctx!.currentTime + 0.02;
+  [['G5', 0], ['E5', 0.18], ['C5', 0.5]].forEach(([n, d]) => bell(NOTE[n as string], t + (d as number), 1.2, 0.2));
+  for (let i = 0; i < 8; i++) sleigh(t + i * 0.05, 0.05);
+}

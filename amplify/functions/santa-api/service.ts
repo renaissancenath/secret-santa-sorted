@@ -8,7 +8,7 @@
  */
 import { randomInt, randomUUID } from 'node:crypto';
 import { draw, repairDropout, type Assignment } from './draw';
-import type { AssignmentItem, Group, Member, Store, Post } from './store';
+import type { AssignmentItem, Deed, Group, Member, Store, Post } from './store';
 import { cleanAvatar, levelFor, POINTS, type AvatarLook } from './avatar';
 
 export class HttpError extends Error {
@@ -559,6 +559,69 @@ export class SantaService {
     };
     await this.store.putPost(groupId, post);
     return { ok: true, points };
+  }
+
+
+  // ---------- Good deeds and memories: one wall for everyone, around the world ----------
+  async listDeeds(user: User) {
+    const all = (await this.store.listDeeds()).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 80);
+    return {
+      deeds: all.map((d) => ({
+        id: d.id,
+        createdAt: d.createdAt,
+        name: d.name,
+        city: d.city,
+        avatar: d.avatar,
+        kind: d.kind,
+        text: d.text,
+        photoKey: d.photoKey,
+        cheers: d.cheeredBy.length,
+        cheered: d.cheeredBy.includes(user.id),
+        mine: d.userId === user.id,
+      })),
+      totalDeeds: all.filter((d) => d.kind === 'deed').length,
+    };
+  }
+
+  async postDeed(user: User, body: any) {
+    const kind = body?.kind === 'memory' ? 'memory' : 'deed';
+    const deedText = text(body?.text, kind === 'deed' ? 'What you did' : 'Your memory', 400);
+    let photoKey: string | undefined;
+    if (body?.photoKey !== undefined && body?.photoKey !== null && body?.photoKey !== '') {
+      if (typeof body.photoKey !== 'string' || !/^deeds\/[\w\-./]{1,180}$/.test(body.photoKey) || body.photoKey.includes('..'))
+        throw new HttpError(400, 'That photo could not be used.');
+      photoKey = body.photoKey;
+    }
+    if (kind === 'deed' && !photoKey) throw new HttpError(400, 'Add a photo as proof of your good deed.');
+    const profile = await this.store.getProfile(user.id);
+    const deed: Deed = {
+      id: randomUUID(),
+      userId: user.id,
+      name: profile?.name ?? 'A kind elf',
+      city: profile?.city ?? '',
+      avatar: profile?.avatar,
+      kind,
+      text: deedText,
+      photoKey,
+      cheeredBy: [],
+      createdAt: this.now().toISOString(),
+    };
+    await this.store.putDeed(deed);
+    const points = kind === 'deed' ? POINTS.deed : POINTS.memory;
+    await this.award(user, { points });
+    return { ok: true, points, id: deed.id };
+  }
+
+  async cheerDeed(user: User, body: any) {
+    const id = text(body?.id, 'id', 80);
+    const createdAt = text(body?.createdAt, 'createdAt', 40);
+    const deed = await this.store.getDeed(createdAt, id);
+    if (!deed) throw new HttpError(404, 'That post is gone.');
+    if (!deed.cheeredBy.includes(user.id)) {
+      deed.cheeredBy.push(user.id);
+      await this.store.putDeed(deed);
+    }
+    return { ok: true, cheers: deed.cheeredBy.length };
   }
 
 }

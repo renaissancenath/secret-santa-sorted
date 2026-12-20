@@ -93,6 +93,19 @@ export interface Stats {
 
 export type StatDelta = Partial<Pick<Stats, 'points' | 'exchanges' | 'organised' | 'gifts' | 'pledges'>>;
 
+export interface Deed {
+  id: string;
+  userId: string;
+  name: string;
+  city: string;
+  avatar?: unknown;
+  kind: 'deed' | 'memory';
+  text: string;
+  photoKey?: string;
+  cheeredBy: string[];
+  createdAt: string;
+}
+
 export interface Post {
   id: string;
   giverId: string;
@@ -145,6 +158,9 @@ export interface Store {
   listStats(): Promise<Stats[]>;
   listPosts(groupId: string): Promise<Post[]>;
   putPost(groupId: string, post: Post): Promise<void>;
+  listDeeds(): Promise<Deed[]>;
+  getDeed(createdAt: string, id: string): Promise<Deed | undefined>;
+  putDeed(deed: Deed): Promise<void>;
 }
 
 const gpk = (id: string) => `GROUP#${id}`;
@@ -281,6 +297,15 @@ export class DynamoStore implements Store {
   putPost(groupId: string, post: Post) {
     return this.put(gpk(groupId), `POST#${post.createdAt}#${post.id}`, post);
   }
+  listDeeds() {
+    return this.query<Deed>('DEEDS', 'DEED#');
+  }
+  getDeed(createdAt: string, id: string) {
+    return this.get<Deed>('DEEDS', `DEED#${createdAt}#${id}`);
+  }
+  putDeed(d: Deed) {
+    return this.put('DEEDS', `DEED#${d.createdAt}#${d.id}`, d);
+  }
 }
 
 /** In-memory store with the same behaviour, used by the tests. */
@@ -334,4 +359,8 @@ export class MemoryStore implements Store {
   async listStats() { return [...this.stats.values()].map((s) => this.clone(s)); }
   async listPosts(gid: string) { return [...this.bucket(this.posts, gid).values()].map((p) => ({ ...p })); }
   async putPost(gid: string, p: Post) { this.bucket(this.posts, gid).set(p.id, { ...p }); }
+  deeds = new Map<string, Deed>();
+  async listDeeds() { return [...this.deeds.values()].map((d) => this.clone(d)); }
+  async getDeed(_c: string, id: string) { return this.clone(this.deeds.get(id)); }
+  async putDeed(d: Deed) { this.deeds.set(d.id, this.clone(d)); }
 }

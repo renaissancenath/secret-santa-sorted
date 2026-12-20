@@ -44,4 +44,4 @@ export const LEVELS = [
 
 export const levelFor = (points: number) => [...LEVELS].reverse().find((l) => points >= l.min)!.title;
 
-export const POINTS = { join: 10, organise: 15, sent: 25, photo: 10, pledgeItem: 3 };
+export const POINTS = { join: 10, organise: 15, sent: 25, photo: 10, pledgeItem: 3, deed: 15, memory: 5 };

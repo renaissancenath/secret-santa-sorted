@@ -28,6 +28,9 @@ type Route = (user: User, params: string[], body: any) => Promise<unknown>;
 const routes: Array<[string, RegExp, Route]> = [
   ['GET', /^\/groups$/, (u) => service.listMyGroups(u)],
   ['GET', /^\/home$/, (u) => service.home(u)],
+  ['GET', /^\/deeds$/, (u) => service.listDeeds(u)],
+  ['POST', /^\/deeds$/, (u, _p, b) => service.postDeed(u, b)],
+  ['POST', /^\/deeds\/cheer$/, (u, _p, b) => service.cheerDeed(u, b)],
   ['GET', /^\/me$/, (u) => service.getMe(u)],
   ['PUT', /^\/me$/, (u, _p, b) => service.saveMe(u, b)],
   ['GET', /^\/leaderboard$/, (u) => service.leaderboard(u)],
