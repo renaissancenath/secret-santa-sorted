@@ -778,3 +778,24 @@ body.in-house .music-btn, body.in-house .jingle-fab, body.in-house .jingle:not(.
 .game-over { position: absolute; inset: 0; display: grid; place-content: center; gap: 12px; text-align: center; background: rgba(8, 14, 30, 0.55); color: #fff4dc; font: 600 1.2rem var(--font-body); }
 .room-page.using .hud, .room-page.using .mail-banner { opacity: 0; pointer-events: none !important; transition: opacity 0.3s; }
 .shell.at-home:has(.room-page.using) .topbar { opacity: 0; pointer-events: none; }
+
+/* ---------- Tap-the-present intro ---------- */
+.intro-gift { border: none; background: none; padding: 0; cursor: pointer; display: block; margin: 0 auto; }
+.intro.waiting .intro-box { width: min(240px, 52vw); animation: giftBob 2.4s ease-in-out infinite; }
+.intro.waiting .intro-box .box-body, .intro.waiting .intro-box .box-lid { animation: none; }
+.intro.waiting .intro-box .box-lid { animation: lidWiggle 2.4s ease-in-out infinite; }
+.intro.waiting .intro-box .box-sparks { animation: none; opacity: 0; }
+@keyframes giftBob { 50% { transform: translateY(-10px) rotate(-2deg); } }
+@keyframes lidWiggle { 0%, 70%, 100% { transform: none; } 78% { transform: translateY(-4px) rotate(-4deg); } 86% { transform: translateY(-2px) rotate(3deg); } }
+.intro-tap { color: #f3e9d6; font: 500 1.15rem var(--font-body); margin-top: 18px; opacity: 0; animation: fadeUp 0.8s 0.6s forwards, tapPulse 2s 1.4s ease-in-out infinite; }
+@keyframes tapPulse { 50% { opacity: 0.55; } }
+.intro.opened .intro-box { width: 110px; transition: width 0.6s ease; }
+.intro.opened .intro-box .box-body { animation: shake 0.45s 0s 2; transform-origin: 60px 108px; }
+.intro.opened .intro-box .box-lid { animation: lid 0.7s 0.8s cubic-bezier(.3, 1.6, .5, 1) forwards; transform-origin: 60px 46px; }
+.intro.opened .intro-box .box-sparks { animation: sparks 0.8s 0.9s forwards; }
+.intro.opened .intro-small { animation-delay: 0.3s; }
+.intro.opened .intro-title { animation-delay: 1.4s; }
+.intro-flash { position: absolute; inset: 0; background: radial-gradient(circle at 50% 50%, rgba(255, 236, 190, 0.95), rgba(255, 236, 190, 0) 60%); opacity: 0; pointer-events: none; }
+.intro.opened .intro-flash { animation: flash 1.2s 0.85s ease-out; }
+.intro.leaving .intro-flash { opacity: 1; transition: opacity 0.6s; }
+@keyframes flash { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
