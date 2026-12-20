@@ -13,7 +13,9 @@
 ![Amazon Bedrock](https://img.shields.io/badge/Amazon-Bedrock-01A88D?logo=amazonaws&logoColor=white)
 ![three.js](https://img.shields.io/badge/three.js-3D-000000?logo=threedotjs&logoColor=white)
 
-Built for WeMakeDevs x AWS **Winter Hacks**, December 2026.
+**Play it live: [main.d2yazgetshc7fu.amplifyapp.com](https://main.d2yazgetshc7fu.amplifyapp.com)**
+
+Hosted on AWS Amplify in the Mumbai region (ap-south-1). Built for WeMakeDevs x AWS **Winter Hacks**, December 2026.
 
 ![Inside the cabin](docs/screenshots/home.png)
 
@@ -86,7 +88,9 @@ GitHub Actions also typechecks, tests and builds every push.
 
 ## Run it yourself
 
-**On AWS:** open AWS Amplify, choose *Create new app*, then *GitHub*, then pick this repo and `main`, and click *Save and deploy*. For Jingle's AI answers, enable Amazon Nova Lite in the Bedrock console.
+**Live:** https://main.d2yazgetshc7fu.amplifyapp.com. Sign up with your email, start an exchange on the laptop and share the code with a friend.
+
+**Your own copy on AWS:** in the Amplify console choose *Create new app*, then *GitHub*, pick this repo and `main`, let it create a service role, and click *Save and deploy*. Amplify builds the backend (Cognito, API Gateway, Lambda, DynamoDB, S3) and the site in one go. For Jingle's AI answers, enable Amazon Nova Lite in the Bedrock console.
 
 **Locally:**
 
