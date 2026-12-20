@@ -52,7 +52,7 @@ So we made a little home you walk around in, and it quietly handles all of that 
 - **Get your match by mail.** Walk out the front door to the mailbox, open the letter, unwrap the present.
 - **Send your gift with a photo.** Your friend sees the parcel photo without finding out it was you.
 - **Drop out late without drama.** The fewest possible people get a new match, and nobody ever sees the list.
-- **Do some good, together with everyone who plays.** One worldwide Kindness Stocking over the fireplace: hand a blanket or a meal to a shelter, add the photo, and it shows up for every player with your city. The Good Deeds wall works the same way. Nothing goes up without a photo, and you can like, comment, report or delete. The "Done for me" tab shows what others did for you.
+- **Do some good, together with everyone who plays.** One worldwide Kindness Stocking over the fireplace: hand a blanket or a meal to a shelter, add the photo, and it shows up for every player with your city. Each handover is also posted on the Good Deeds wall on the laptop, so the two always match. Tap any photo to see it full size. Nothing goes up without a photo, and you can like, comment, report or delete. The "Done for me" tab shows what others did for you.
 - **See every gift on one wall.** Gifts sent with a photo from every exchange appear on a worldwide gift wall. The sender stays "A Secret Santa" until reveal day.
 - **Climb the world rankings.** Top Santas, the kindest players and the warmest cities, across everyone who plays.
 - **Chat with Jingle,** the little robot floating around your home. He runs on Amazon Bedrock, makes small talk and bad jokes when Bedrock isn't available, and likes being petted.
@@ -110,7 +110,7 @@ GitHub Actions also typechecks, tests and builds every push.
 npm install
 npx ampx sandbox   # your own backend
 npm run dev
-npm test           # 42 tests
+npm test           # 43 tests
 ```
 
 ## How it came together

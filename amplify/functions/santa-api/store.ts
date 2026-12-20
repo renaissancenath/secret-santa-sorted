@@ -135,6 +135,8 @@ export interface Deed {
   reportedBy?: string[];
   comments?: Comment[];
   createdAt: string;
+  /** Set when the post was made by a handover in the Kindness Stocking. */
+  pledgeId?: string;
 }
 
 export interface Post extends Social {

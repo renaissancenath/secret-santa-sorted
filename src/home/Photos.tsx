@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { getUrl, uploadData } from 'aws-amplify/storage';
 import { api } from '../api';
 import { Parcel, Plus } from '../ui/Icons';
@@ -25,7 +26,34 @@ export function ProofPhoto({ path, alt }: { path: string; alt: string }) {
       live = false;
     };
   }, [path]);
-  return url ? <img className="proof" src={url} alt={alt} loading="lazy" /> : <div className="proof placeholder" />;
+  const [big, setBig] = useState(false);
+  // Escape closes the big photo first, before the cabin sees the key.
+  useEffect(() => {
+    if (!big) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        e.preventDefault();
+        setBig(false);
+      }
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [big]);
+  if (!url) return <div className="proof placeholder" />;
+  return (
+    <>
+      <img className="proof zoomable" src={url} alt={alt} loading="lazy" title="Tap to see it big" onClick={(e) => { e.stopPropagation(); setBig(true); }} />
+      {big &&
+        createPortal(
+          <div className="lightbox" role="dialog" aria-label={alt} onClick={() => setBig(false)}>
+            <img src={url} alt={alt} />
+            <button type="button" className="lightbox-close" aria-label="Close" onClick={() => setBig(false)}>Close</button>
+          </div>,
+          document.body,
+        )}
+    </>
+  );
 }
 
 /** Post your gift: snap or pick a photo as proof, add a line, drop it in the mailbox. */

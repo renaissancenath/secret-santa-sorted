@@ -205,7 +205,8 @@ export class SantaService {
       isMe: s.userId === user.id,
     }));
     // Kindness ranking: handovers proved with a photo, plus good deeds posted on the wall.
-    const deeds = (await this.store.listDeeds()).filter((d) => d.kind === 'deed' && visible(d));
+    // Stocking handovers are already counted as pledges, so their wall posts are not counted twice.
+    const deeds = (await this.store.listDeeds()).filter((d) => d.kind === 'deed' && !d.pledgeId && visible(d));
     const deedCount = new Map<string, number>();
     for (const d of deeds) deedCount.set(d.userId, (deedCount.get(d.userId) ?? 0) + 1);
     const kind = rows
@@ -743,9 +744,18 @@ export class SantaService {
     const today = now.slice(0, 10);
     if ((await this.store.listPledges(WORLD)).filter((p) => p.userId === user.id && p.createdAt.startsWith(today)).length >= 5)
       throw new HttpError(429, 'You can add 5 handovers a day. Come back tomorrow.');
+    const pledgeId = randomUUID();
     await this.store.putPledge(WORLD, {
-      id: randomUUID(), userId: user.id, name: profile.name, city: profile.city, item, qty,
+      id: pledgeId, userId: user.id, name: profile.name, city: profile.city, item, qty,
       createdAt: now, proofKey: photoKey, deliveredAt: now,
+    });
+    // The same handover goes on the Good Deeds wall too, so the two always match.
+    const what = { blanket: 'blanket', sweater: 'sweater', socks: 'pair of warm socks', meal: 'hot meal', books: 'book', toy: 'toy' }[item] ?? item;
+    const plural = qty === 1 ? `a ${what}` : `${qty} ${what === 'pair of warm socks' ? 'pairs of warm socks' : `${what}s`}`;
+    await this.store.putDeed({
+      id: randomUUID(), userId: user.id, name: profile.name, city: profile.city, avatar: profile.avatar,
+      kind: 'deed', text: `Handed over ${plural} to someone who needs it this winter.`, photoKey,
+      cheeredBy: [], createdAt: now, pledgeId,
     });
     const points = POINTS.pledgeItem * qty + POINTS.photo;
     await this.award(user, { points, pledges: qty }, profile);
@@ -760,6 +770,8 @@ export class SantaService {
     if (body?.action === 'delete') {
       if (p.userId !== user.id) throw new HttpError(403, 'Only the person who posted it can remove it.');
       await this.store.deletePledge(WORLD, p.createdAt, p.id);
+      const linked = (await this.store.listDeeds()).find((d) => d.pledgeId === p.id);
+      if (linked) await this.store.deleteDeed(linked.createdAt, linked.id);
       await this.award(user, { points: -(POINTS.pledgeItem * p.qty + POINTS.photo), pledges: -p.qty }, profile ?? undefined);
       return { ok: true, deleted: true };
     }
@@ -924,6 +936,7 @@ export class SantaService {
         photoKey: d.photoKey,
         ...socialView(d, user.id, d.userId),
         mine: d.userId === user.id,
+        fromStocking: !!d.pledgeId,
       })),
       totalDeeds: all.filter((d) => d.kind === 'deed').length,
     };
@@ -940,7 +953,7 @@ export class SantaService {
     }
     if (!photoKey) throw new HttpError(400, kind === 'deed' ? 'Add a photo as proof of your good deed.' : 'Add a photo of your memory.');
     const today = this.now().toISOString().slice(0, 10);
-    const mineToday = (await this.store.listDeeds()).filter((d) => d.userId === user.id && d.createdAt.startsWith(today));
+    const mineToday = (await this.store.listDeeds()).filter((d) => d.userId === user.id && !d.pledgeId && d.createdAt.startsWith(today));
     if (mineToday.length >= 3) throw new HttpError(429, 'You can post 3 times a day. Come back tomorrow.');
     const profile = await this.store.getProfile(user.id);
     const deed: Deed = {
@@ -969,6 +982,11 @@ export class SantaService {
     if (!deed) throw new HttpError(404, 'That post is gone.');
     if (body?.action === 'delete') {
       if (deed.userId !== user.id) throw new HttpError(403, 'You can only delete your own posts.');
+      // A post made by a stocking handover takes the handover (and its points) with it.
+      if (deed.pledgeId) return this.worldKindnessAct(user, { id: deed.pledgeId, action: 'delete' }).catch(async () => {
+        await this.store.deleteDeed(deed.createdAt, deed.id);
+        return { ok: true, deleted: true };
+      });
       await this.store.deleteDeed(deed.createdAt, deed.id);
       // The points it earned go with it, so deleting and posting again earns nothing extra.
       const profile = await this.store.getProfile(user.id);

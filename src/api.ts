@@ -86,6 +86,7 @@ export type DeedPost = SocialView & {
   text: string;
   photoKey?: string;
   mine: boolean;
+  fromStocking?: boolean;
 };
 
 export interface BoardRow {

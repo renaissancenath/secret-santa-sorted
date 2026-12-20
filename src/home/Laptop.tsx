@@ -217,7 +217,7 @@ export function GoodDeeds({ onPosted }: { onPosted: (points: number) => void }) 
       <header className="deeds-head">
         <div>
           <h3>Good Deeds this Christmas</h3>
-          <p>Gave a blanket, cooked for a shelter, helped a neighbour? Post it with a photo and spread the warmth. Or share a happy winter memory.</p>
+          <p>Gave a blanket, cooked for a shelter, helped a neighbour? Post it with a photo and spread the warmth. Or share a happy winter memory. Handovers added to the Kindness Stocking by the fireplace show up here too.</p>
         </div>
         <div className="deeds-count">
           <b>{data?.totalDeeds ?? 0}</b>
@@ -276,7 +276,7 @@ export function GoodDeeds({ onPosted }: { onPosted: (points: number) => void }) 
                   </span>
                   <span>
                     <strong>{d.name}</strong>
-                    <small>{d.kind === 'deed' ? 'good deed' : 'memory'}</small>
+                    <small>{d.city ? `${d.city} · ` : ''}{d.fromStocking ? 'Kindness Stocking handover' : d.kind === 'deed' ? 'good deed' : 'memory'}</small>
                   </span>
                 </div>
                 <p>{d.text}</p>

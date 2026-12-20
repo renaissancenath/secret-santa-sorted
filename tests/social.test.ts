@@ -182,3 +182,22 @@ describe('Jingle small talk', () => {
     expect(jingleReply([{ role: 'user', text: 'my name is meera' }])).toMatch(/Meera/);
   });
 });
+
+describe('stocking and Good Deeds are connected', () => {
+  it('posts a stocking handover on the deeds wall, and deleting either removes both', async () => {
+    const { svc } = await wall();
+    await svc.worldPledge(b, { item: 'blanket', qty: 2, photoKey: 'deeds/b/x.jpg' });
+    let deeds = (await svc.listDeeds(a)).deeds;
+    const linked = deeds.find((d) => d.fromStocking)!;
+    expect(linked).toMatchObject({ name: 'Ben', text: 'Handed over 2 blankets to someone who needs it this winter.' });
+    const before = (await svc.getMe(b)).stats.points;
+    await svc.deedAct(b, { id: linked.id, createdAt: linked.createdAt, action: 'delete' });
+    expect((await svc.worldKindness(a)).total).toBe(0);
+    expect((await svc.getMe(b)).stats.points).toBe(before - 16);
+    await svc.worldPledge(b, { item: 'socks', qty: 1, photoKey: 'deeds/b/y.jpg' });
+    const p = (await svc.worldKindness(b)).recent[0];
+    await svc.worldKindnessAct(b, { id: p.id, action: 'delete' });
+    deeds = (await svc.listDeeds(a)).deeds;
+    expect(deeds.some((d) => d.fromStocking)).toBe(false);
+  });
+});
