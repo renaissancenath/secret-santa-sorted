@@ -387,13 +387,13 @@ function WelcomeLetter({ name }: { name: string }) {
       <p className="dear">Dear {name},</p>
       <p>Welcome to your cottage. This is where your Secret Santa lives this winter. Here is how it works:</p>
       <ol>
-        <li><b>The laptop</b> on the writing desk: start an exchange with friends in any city, set a budget, join with a friend's code, write your letter to Santa, see Top Santas and play Sleigh Catch.</li>
+        <li><b>The laptop</b> on the writing desk runs SantaOS. Click an app: start an exchange with friends in any city, set a budget, join with a friend's code, write your letter to Santa, see Top Santas, play Sleigh Catch, or search anything in the Sleigh Browser.</li>
         <li><b>Names get drawn.</b> A letter with the name of the person you're gifting arrives here in the mailbox. Nobody else sees it, not even the organiser.</li>
         <li><b>Send your gift</b> for real, then come back to the mailbox, write a note and add a photo as proof. Your friend gets it with a bell ring.</li>
-        <li><b>The fireplace</b> holds the Kindness Stocking: pledge blankets or meals for people who need them. On the laptop, <b>Good Deeds</b> is where everyone shares kind things they did this Christmas.</li>
-        <li><b>The music box</b> on the little table plays Christmas music. The <b>wardrobe</b> changes your outfit.</li>
+        <li><b>The fireplace</b> holds the Kindness Stocking: promise blankets or meals for people who need them, then add a photo of the handover. Only handovers with a photo count. On the laptop, <b>Good Deeds</b> is where everyone shares kind things they did, always with a photo.</li>
+        <li><b>The music box</b> on the little table plays Christmas music. The <b>wardrobe</b> changes your outfit. The clock by the sofa counts down to Christmas morning.</li>
       </ol>
-      <p>Stuck anywhere? Tap me, the little robot rolling around your home. I'm always happy to help.</p>
+      <p>Stuck anywhere? Walk up to me, the little robot floating around your home, and press E to talk or P to give me a pat. I'm always happy to help.</p>
       <p className="sign">Merry Christmas,<br />Jingle</p>
     </div>
   );

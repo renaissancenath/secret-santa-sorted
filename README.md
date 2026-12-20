@@ -4,21 +4,27 @@
 
 Built for the WeMakeDevs × AWS **Winter Hacks** (December 2026), on **AWS Amplify, Amazon Cognito, Amazon API Gateway, AWS Lambda, Amazon DynamoDB, Amazon S3 and Amazon Bedrock**.
 
-It plays like a small cozy game. Tap the present to open the app, and you're standing inside your own first-person 3D cottage built with three.js. Walk with WASD, the arrow keys or a touch joystick, drag to look around, and press E (or tap) to use things. Nothing pops up over the game: every screen lives inside the world.
+It plays like a small cozy game. A wrapped present rattles in the snow until you click it; the lid flies off, light pours out and you land inside your own first-person 3D log cabin built with three.js. Walk with WASD, the arrow keys or a touch joystick, drag to look around, and press E (or tap) to use things. Nothing pops up over the game: every screen lives inside the world.
 
-- **The laptop on the writing desk** runs "SantaOS": start or join an exchange, write your letter to Santa, run the draw, Top Santas, the Good Deeds wall and a Sleigh Catch mini game.
-- **The mailbox is outside**, past the front door, on a snowy street with shops, street lamps and cars going by. Letters (your match, a gift on its way, reveal day) come out of it as real paper, and a bell rings when new mail arrives.
-- **Jingle, a little robot**, floats around your home. Tap it for help with anything; it answers with Amazon Bedrock.
+- **The laptop on the writing desk** runs "SantaOS", a little desktop with app icons, windows, a taskbar and a start menu: start or join an exchange, write your letter to Santa, run the draw, Top Santas, the Good Deeds wall, a Sleigh Catch mini game and the **Sleigh Browser**, whose search engine answers questions with Amazon Bedrock.
+- **The window is real.** Through it you see the back street: shops, a church, cars driving past and snow falling.
+- **The mailbox is outside**, past the front door. The cabin has a snowy roof with icicles, a smoking chimney and glowing windows, under a night sky with stars, a moon, northern lights and mountains. Shops, street lamps and cars line the street. Letters (your match, a gift on its way, reveal day) come out of it as real paper, and a bell rings when new mail arrives.
+- **Jingle, a little robot**, floats around your home. Talk to it for help with anything (it answers with Amazon Bedrock), or give it a pat and watch the hearts.
+- **A live countdown to Christmas** hangs under the wall clock, and little things react when you click them: the clock, the teddy, the snow globe, the snowman.
 - **A music box** on the side table plays the Christmas music. **The wardrobe** mirror dresses your avatar. **The fireplace** holds the Kindness Stocking.
 
 ![Inside your cottage: Christmas tree, fireplace with stockings, Merry Christmas bunting, the robot Jingle and the laptop on the desk](docs/screenshots/home.png)
 
-| The laptop on your desk | Outside: the mailbox and the street |
+| SantaOS on the laptop | The Sleigh Browser, answered by Bedrock |
 | --- | --- |
-| ![](docs/screenshots/laptop.png) | ![](docs/screenshots/outside.png) |
-| **A letter from the mailbox** | **Top Santas on the laptop** |
+| ![](docs/screenshots/desktop.png) | ![](docs/screenshots/laptop.png) |
+| **The cabin from outside** | **The mailbox and the street** |
+| ![](docs/screenshots/cabin.png) | ![](docs/screenshots/outside.png) |
+| **Through the window: the back street** | **Countdown to Christmas** |
+| ![](docs/screenshots/window.png) | ![](docs/screenshots/sofa.png) |
+| **A letter from the mailbox** | **Top Santas** |
 | ![](docs/screenshots/mailbox.png) | ![](docs/screenshots/leaderboard.png) |
-| **Jingle the robot helper** | **Tap the present to begin** |
+| **Jingle the robot helper** | **Click the present to begin** |
 | ![](docs/screenshots/jingle.png) | ![](docs/screenshots/intro.png) |
 
 ## Who it's for
@@ -45,18 +51,18 @@ Riya's hostel friends scattered after college: Pune, Delhi, Bengaluru, Mumbai, K
 - **Photo proof of sending.** When you send your gift, snap or pick a photo of the parcel. It's compressed in the browser and uploaded to **Amazon S3**; your giftee sees the photo in their mailbox, still without learning who sent it.
 - **Gift wall.** Every sent gift becomes a polaroid on the exchange's wall, signed "A Secret Santa" until the exchange day.
 - **Reveal day.** On the exchange date, the mailbox delivers one more letter: who your Secret Santa was.
-- **Good Deeds wall.** One wall for everyone, everywhere: post a good deed you did this Christmas with a photo as proof (blankets for a shelter, a meal for a neighbour), or a happy winter memory. Others cheer it. Photos go to Amazon S3.
+- **Good Deeds wall.** One wall for everyone, everywhere: post a good deed you did this Christmas or a happy winter memory. **Every post needs a photo**, each person can post 3 times a day, and anyone can report a fake post; 3 reports take it down. Others cheer it. Photos go to Amazon S3.
 - **Sleigh Catch.** A tiny game on the laptop: catch the presents, dodge the coal.
-- **Top Santas leaderboard and levels.** Points for joining (10), organising (15), sending a gift (25), adding photo proof (10), kindness pledges, good deeds (15) and memories (5). Climb from Snowflake to Elf, Head Elf, Reindeer Pilot and Santa.
+- **Top Santas leaderboard and levels.** Points for joining (10), organising (15), sending a gift (25), adding photo proof (10), kindness handovers proved with a photo (3 per item plus 10 for the photo), good deeds (15) and memories (5). Climb from Snowflake to Elf, Head Elf, Reindeer Pilot and Santa.
 - **Jingle, the helper elf.** A chat window on every page, including before sign-in. It explains how to use the app and suggests gift ideas that fit the budget, the giftee's city and their wishlist. It runs on **Amazon Bedrock** (Amazon Nova Lite through the Converse API) and falls back to built-in answers if Bedrock is unavailable, so help never breaks.
-- **Kindness Stocking.** Each exchange can hang a stocking for people who need warmth this winter: friends pledge blankets, sweaters, socks, hot meals, books or toys for a shelter or family in their own city, and the stocking fills up as they do.
+- **Kindness Stocking, with proof.** Each exchange can hang a stocking for people who need warmth this winter: friends promise blankets, sweaters, socks, hot meals, books or toys for a shelter or family in their own city. A promise earns nothing; **only a handover with a photo fills the stocking and gives points**, and you can hold at most 3 open promises at a time, so nobody can spam it.
 - **A zero budget is allowed.** Pick "Handmade" and the whole exchange is about letters, playlists, sketches and home cooking, so nobody is left out because of money.
 
 ## Design
 
 The look is Christmas post: a midnight sky, cream paper, cranberry ink and gold foil, because this is an exchange between cities.
 
-- An opening curtain ("It's *time*.") with a present that shakes and bursts open, then a choice to come in with music or quietly.
+- An opening scene in three.js: a wrapped present in the snow that rattles until you click it, then the lid flies off, gold light and sparkles burst out, the camera dives in and the title zooms up ("It's *time*.").
 - A **three.js** winter valley behind every page: snowy hills, pine trees, floating presents, ornaments and 3,000 snowflakes. On the landing page the camera glides down into the valley and the snow and presents get livelier as you scroll.
 - **Background music:** eight royalty-free Christmas tracks play as a shuffled playlist that loops forever. It never plays until you tap. The unwrap chime and sleigh bells are synthesised with the Web Audio API.
 - Friends appear as city postmarks, exchanges as gift tags, the invite code as a stamp, and your match arrives as a "Dear Santa" letter after you unwrap a present.
