@@ -812,3 +812,12 @@ body.in-house .music-btn, body.in-house .jingle-fab, body.in-house .jingle:not(.
 .promised { color: var(--ink-soft); font-size: 0.9rem; }
 .deed-body .report { margin-left: 8px; border: none; background: none; color: var(--ink-soft); font: 500 0.78rem var(--font-body); text-decoration: underline; cursor: pointer; }
 .deed-body .report:disabled { text-decoration: none; opacity: 0.6; cursor: default; }
+
+/* ---------- prompts, pet, poke bubble ---------- */
+.use-prompts { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 5; display: flex; gap: 12px; pointer-events: auto; }
+.use-prompts .use-prompt { position: static; transform: none; }
+.use-prompt.pet { border-color: #ff7aa2; }
+.use-prompt.pet kbd { background: #ff7aa2; box-shadow: 0 3px 0 #b8456a; }
+.poke-bubble { position: fixed; left: 50%; top: 92px; transform: translateX(-50%); z-index: 6; max-width: min(520px, 90vw); text-align: center; padding: 12px 20px; border-radius: 16px; background: rgba(251, 243, 225, 0.96); color: #2b1a10; font: 600 1rem var(--font-body); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35); animation: pokeIn 0.3s ease; pointer-events: none; }
+@keyframes pokeIn { from { opacity: 0; transform: translate(-50%, -8px); } to { opacity: 1; transform: translate(-50%, 0); } }
+.use-prompts .use-prompt { animation: none; }

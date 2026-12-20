@@ -220,14 +220,16 @@ export function SleighCatch() {
       if (e.key.startsWith('Arrow') || e.key === 'a' || e.key === 'd') e.preventDefault();
     };
     const ku = (e: KeyboardEvent) => keys.delete(e.key);
+    // offsetX is in the canvas's own space, so this stays right even when the
+    // laptop screen is tilted in 3D
     const pm = (e: PointerEvent) => {
-      const r = c.getBoundingClientRect();
-      target = ((e.clientX - r.left) / r.width) * W;
+      target = (e.offsetX / (c.clientWidth || W)) * W;
     };
     window.addEventListener('keydown', kd);
     window.addEventListener('keyup', ku);
     c.addEventListener('pointermove', pm);
     c.addEventListener('pointerdown', pm);
+    c.focus();
     const cols = ['#d62f4b', '#1f8a5b', '#e9b949', '#4f86d9'];
     let raf = 0;
     const loop = (now: number) => {
