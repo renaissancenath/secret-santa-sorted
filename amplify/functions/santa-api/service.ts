@@ -406,6 +406,7 @@ export class SantaService {
       ? (await this.store.listAssignments(groupId)).map((a) => ({ giver: byId.get(a.giver)?.name ?? '?', receiver: byId.get(a.receiver)?.name ?? '?' }))
       : [];
     const posts = (await this.store.listPosts(groupId))
+      .filter((p) => visible(p) && p.photoKey)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(0, 30)
       .map((p) => ({
@@ -419,6 +420,7 @@ export class SantaService {
         caption: p.caption,
         createdAt: p.createdAt,
         mine: p.giverId === user.id,
+        ...socialView(p, user.id, p.giverId),
       }));
 
     const exclusions = isOrganizer
@@ -647,8 +649,14 @@ export class SantaService {
     if (!(PLEDGE_ITEMS as readonly string[]).includes(item)) throw new HttpError(400, 'Pick something to give.');
     const qty = Math.round(Number(body?.qty ?? 1));
     if (!Number.isFinite(qty) || qty < 1 || qty > 50) throw new HttpError(400, 'Pledge between 1 and 50.');
-    const open = (await this.store.listPledges(groupId)).filter((p) => p.userId === user.id && !p.proofKey);
-    if (open.length >= 3) throw new HttpError(429, 'Deliver your open pledges with a photo before promising more.');
+    // Nothing goes in the stocking without a photo of the handover.
+    const photoKey = body?.photoKey;
+    if (typeof photoKey !== 'string' || !/^deeds\/[\w\-./]{1,180}$/.test(photoKey) || photoKey.includes('..'))
+      throw new HttpError(400, 'Add a photo of the handover first.');
+    const now = this.now().toISOString();
+    const today = now.slice(0, 10);
+    const mineToday = (await this.store.listPledges(groupId)).filter((p) => p.userId === user.id && p.createdAt.startsWith(today));
+    if (mineToday.length >= 5) throw new HttpError(429, 'You can add 5 handovers a day. Come back tomorrow.');
     await this.store.putPledge(groupId, {
       id: randomUUID(),
       userId: user.id,
@@ -656,10 +664,13 @@ export class SantaService {
       city: me.city,
       item,
       qty,
-      createdAt: this.now().toISOString(),
+      createdAt: now,
+      proofKey: photoKey,
+      deliveredAt: now,
     });
-    // No points for a promise: points come when the photo of the handover is added.
-    return { ok: true, points: 0 };
+    const points = POINTS.pledgeItem * qty + POINTS.photo;
+    await this.award(user, { points, pledges: qty }, me);
+    return { ok: true, points };
   }
 
   /** Cheer, comment on, report or delete a pledge or thank-you note in the Kindness Stocking. */
@@ -690,6 +701,22 @@ export class SantaService {
       return { ok: true, deleted: true };
     }
     if (applySocial(p, user, me.name, p.userId, body, now)) await this.store.putPledge(groupId, p);
+    return { ok: true };
+  }
+
+  /** Like, comment on, report or (the sender) delete a gift wall post. */
+  async postAct(user: User, groupId: string, body: any) {
+    const group = await this.requireGroup(groupId);
+    const me = await this.requireMember(group, user);
+    const id = text(body?.id, 'id', 80);
+    const post = (await this.store.listPosts(groupId)).find((p) => p.id === id);
+    if (!post) throw new HttpError(404, 'That post is gone.');
+    if (body?.action === 'delete') {
+      if (post.giverId !== user.id) throw new HttpError(403, 'You can only delete your own posts.');
+      await this.store.deletePost(groupId, post.createdAt, post.id);
+      return { ok: true, deleted: true };
+    }
+    if (applySocial(post, user, me.name, post.giverId, body, this.now().toISOString())) await this.store.putPost(groupId, post);
     return { ok: true };
   }
 
@@ -763,7 +790,8 @@ export class SantaService {
       caption,
       createdAt: now,
     };
-    await this.store.putPost(groupId, post);
+    // The gift wall only shows gifts with a photo.
+    if (photoKey) await this.store.putPost(groupId, post);
     return { ok: true, points };
   }
 

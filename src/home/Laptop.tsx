@@ -276,7 +276,7 @@ export function GoodDeeds({ onPosted }: { onPosted: (points: number) => void }) 
                   </span>
                   <span>
                     <strong>{d.name}</strong>
-                    <small>{d.city} · {d.kind === 'deed' ? 'good deed' : 'memory'}</small>
+                    <small>{d.kind === 'deed' ? 'good deed' : 'memory'}</small>
                   </span>
                 </div>
                 <p>{d.text}</p>

@@ -217,15 +217,15 @@ export default function GroupPage({ groupId, onBack }: { groupId: string; onBack
         </div>
       )}
 
-      <GiftWall view={view} />
+      <GiftWall view={view} onChanged={load} />
 
       <KindnessStocking
         view={view}
         busy={busy}
-        onPledge={(item, qty) =>
+        onPledge={(item, qty, photoKey) =>
           act(async () => {
-            await api.pledge(group.id, { item, qty });
-            setNotice({ kind: 'ok', text: 'Thank you. Your pledge is in the stocking.' });
+            const r = await api.pledge(group.id, { item, qty, photoKey });
+            setNotice({ kind: 'ok', text: `Thank you. Your handover is in the stocking. +${r.points} points` });
           })
         }
         onSetup={(cause, goal) => act(async () => { await api.setKindness(group.id, { cause, goal }); })}
@@ -595,7 +595,7 @@ export function KindnessStocking({
 }: {
   view: GroupView;
   busy: boolean;
-  onPledge: (item: PledgeItem, qty: number) => void;
+  onPledge: (item: PledgeItem, qty: number, photoKey: string) => void | Promise<void>;
   onSetup: (cause: string, goal: number) => void;
   onDelivered?: (points: number) => void;
   /** Called after a like, comment, report, delete or thank-you note, so the view reloads. */
@@ -605,6 +605,11 @@ export function KindnessStocking({
   const [cause, setCause] = useState('Winter kits for a night shelter in our cities');
   const [goal, setGoal] = useState(25);
   const [qty, setQty] = useState(1);
+  // A handover only goes in with its photo: pick the item, then the photo, and it is added.
+  const [pending, setPending] = useState<PledgeItem | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [photoError, setPhotoError] = useState('');
+  const photoInput = useRef<HTMLInputElement>(null);
 
   if (!k.cause) {
     if (!view.isOrganizer) return null;
@@ -653,7 +658,7 @@ export function KindnessStocking({
         <p className="cause">{k.cause}</p>
         <p className="tally">
           <b>{k.total}</b> of {k.goal} things handed over, with photo proof{k.cities.length ? `, in ${k.cities.join(', ')}` : ''}
-          {k.promised > 0 && <span className="promised"> · {k.promised} promised, waiting for a photo</span>}
+          {k.promised > 0 && <span className="promised"> · {k.promised} older promises still need a photo</span>}
         </p>
         {view.me.status === 'active' && (
           <>
@@ -661,7 +666,7 @@ export function KindnessStocking({
               {ITEMS.map((it) => {
                 const I = pledgeIcons[it.id];
                 return (
-                  <button key={it.id} className="pledge" disabled={busy} onClick={() => onPledge(it.id, qty)}>
+                  <button key={it.id} className="pledge" disabled={busy || uploading} onClick={() => { setPending(it.id); photoInput.current?.click(); }}>
                     <I size={30} />
                     <span>{it.label}</span>
                     {k.totals[it.id] ? <b>{k.totals[it.id]}</b> : null}
@@ -669,6 +674,33 @@ export function KindnessStocking({
                 );
               })}
             </div>
+            <input
+              ref={photoInput}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              hidden
+              onChange={async (e) => {
+                const f = e.target.files?.[0];
+                e.target.value = '';
+                if (!f || !f.type.startsWith('image/') || !pending) return;
+                setUploading(true);
+                setPhotoError('');
+                try {
+                  const blob = await compress(f);
+                  const key = `deeds/${crypto.randomUUID()}.jpg`;
+                  await uploadData({ path: key, data: blob, options: { contentType: 'image/jpeg' } }).result;
+                  await onPledge(pending, qty, key);
+                } catch (err) {
+                  setPhotoError((err as Error).message);
+                } finally {
+                  setUploading(false);
+                  setPending(null);
+                }
+              }}
+            />
+            {uploading && <p className="hint">Uploading your photo…</p>}
+            {photoError && <p className="error">{photoError}</p>}
             <label className="qty">
               How many?
               <input type="number" min={1} max={50} value={qty} onChange={(e) => setQty(Math.max(1, Math.min(50, Number(e.target.value))))} />
@@ -676,7 +708,7 @@ export function KindnessStocking({
           </>
         )}
         <KindnessFeed view={view} onDelivered={onDelivered} onChanged={onChanged ?? (() => {})} />
-        <p className="hint">Promise something, hand it to a shelter, community fridge or donation drive near you, then add a photo of the handover. Only handovers with a photo fill the stocking and earn points.</p>
+        <p className="hint">Hand something to a shelter, community fridge or donation drive near you, then tap what you gave and add a photo of the handover. Nothing is added without a photo.</p>
       </div>
     </section>
   );
@@ -694,7 +726,7 @@ type FeedItem =
  */
 function KindnessFeed({ view, onDelivered, onChanged }: { view: GroupView; onDelivered?: (points: number) => void; onChanged: () => void }) {
   const k = view.kindness;
-  const [tab, setTab] = useState<'all' | 'mine' | 'forMe'>('all');
+  const [tab, setTab] = useState<'all' | 'forMe'>('all');
   const [to, setTo] = useState('');
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
@@ -714,9 +746,10 @@ function KindnessFeed({ view, onDelivered, onChanged }: { view: GroupView; onDel
     .filter((it) =>
       tab === 'all'
         ? it.kind !== 'gift'
-        : tab === 'mine'
-          ? (it.kind === 'pledge' && it.p.mine) || (it.kind === 'thanks' && it.t.fromMe) || mineGift(it)
-          : (it.kind === 'thanks' && it.t.toMe) || (it.kind === 'gift' && !mineGift(it)) || (it.kind === 'pledge' && it.p.mine && (it.p.cheers > 0 || it.p.comments.some((c) => !c.mine))),
+        : (it.kind === 'thanks' && it.t.toMe) ||
+          (it.kind === 'gift' && !mineGift(it)) ||
+          // your handovers that other people liked or commented on
+          (it.kind === 'pledge' && it.p.mine && (it.p.cheers - (it.p.cheered ? 1 : 0) > 0 || it.p.comments.some((c) => !c.mine))),
     )
     .sort((a, b) => b.at.localeCompare(a.at));
 
@@ -728,13 +761,12 @@ function KindnessFeed({ view, onDelivered, onChanged }: { view: GroupView; onDel
     await api.kindnessAct(view.group.id, 'thanks', id, a);
     onChanged();
   };
-  const empty = { all: 'Nothing here yet. Promise something above to start.', mine: 'You have not done anything here yet. Promise something above or thank a friend below.', forMe: 'Nothing for you yet. When a friend thanks you, your Santa ships your gift, or people like or comment on your handovers, it shows up here.' }[tab];
+  const empty = { all: 'Nothing here yet. Add a handover with a photo above to start.', forMe: 'Nothing for you yet. When a friend thanks you, your Santa ships your gift, or people like or comment on your handovers, it shows up here.' }[tab];
 
   return (
     <div className="kind-feed">
       <div className="tabs-row">
         <button className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>Everyone</button>
-        <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>What I did</button>
         <button className={tab === 'forMe' ? 'on' : ''} onClick={() => setTab('forMe')}>Done for me</button>
       </div>
       {shown.length === 0 ? (
@@ -747,7 +779,7 @@ function KindnessFeed({ view, onDelivered, onChanged }: { view: GroupView; onDel
                 {it.p.proofKey && <ProofPhoto path={it.p.proofKey} alt={`${it.p.name} handing over ${it.p.item}`} />}
                 <div className="feed-body">
                   <span>
-                    <b>{it.p.mine ? 'You' : it.p.name}</b> in {it.p.city}: {it.p.qty} × {ITEMS.find((x) => x.id === it.p.item)?.label.toLowerCase()}{' '}
+                    <b>{it.p.mine ? 'You' : it.p.name}</b> gave {it.p.qty} × {ITEMS.find((x) => x.id === it.p.item)?.label.toLowerCase()}{' '}
                     {it.p.proofKey ? <em className="ok">handed over</em> : <em>promised</em>}
                   </span>
                   {it.p.mine && !it.p.proofKey && onDelivered && <DeliverButton groupId={view.group.id} pledgeId={it.p.id} onDone={onDelivered} />}
@@ -782,7 +814,7 @@ function KindnessFeed({ view, onDelivered, onChanged }: { view: GroupView; onDel
             try {
               await api.thank(view.group.id, to, note);
               setNote('');
-              setTab('mine');
+              setTab('all');
               onChanged();
             } catch (err) {
               setError((err as Error).message);
@@ -867,7 +899,7 @@ export function RevealBoard({ view }: { view: GroupView }) {
   );
 }
 
-export function GiftWall({ view }: { view: GroupView }) {
+export function GiftWall({ view, onChanged }: { view: GroupView; onChanged?: () => void }) {
   if (!view.posts.length) {
     return view.group.status === 'drawn' ? (
       <section className="paper gift-wall empty">
@@ -889,10 +921,16 @@ export function GiftWall({ view }: { view: GroupView }) {
             {p.photoKey ? <ProofPhoto path={p.photoKey} alt={`Gift for ${p.to}`} /> : <div className="proof no-photo"><Parcel size={40} /></div>}
             <p className="caption">{p.caption || `On its way to ${p.to}`}</p>
             <p className="route">
-              {p.from}
-              {p.fromCity ? `, ${p.fromCity}` : ''} → {p.to}
-              {p.toCity ? `, ${p.toCity}` : ''}
+              {p.from} to {p.to}
             </p>
+            <SocialBar
+              item={p}
+              mine={p.mine}
+              act={async (a) => {
+                await api.postAct(view.group.id, p.id, a);
+                onChanged?.();
+              }}
+            />
           </li>
         ))}
       </ul>

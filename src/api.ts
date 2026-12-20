@@ -111,7 +111,7 @@ export type PledgeItem = 'blanket' | 'sweater' | 'socks' | 'meal' | 'books' | 't
 export interface GroupView {
   revealDay: boolean;
   reveal: { giver: string; receiver: string }[];
-  posts: { id: string; from: string; fromCity: string; to: string; toCity: string; photoKey: string | null; caption: string; createdAt: string; mine: boolean }[];
+  posts: (SocialView & { id: string; from: string; fromCity: string; to: string; toCity: string; photoKey: string | null; caption: string; createdAt: string; mine: boolean })[];
   kindness: {
     cause: string | null;
     goal: number | null;
@@ -209,9 +209,10 @@ export const api = {
   deedAct: (id: string, createdAt: string, act: SocialAction) => call<{ ok: true; deleted?: boolean }>('POST', '/deeds/act', { id, createdAt, ...act }),
   kindnessAct: (groupId: string, type: 'pledge' | 'thanks', id: string, act: SocialAction) =>
     call<{ ok: true; deleted?: boolean }>('POST', `/groups/${groupId}/kindness/act`, { type, id, ...act }),
+  postAct: (groupId: string, id: string, act: SocialAction) => call<{ ok: true; deleted?: boolean }>('POST', `/groups/${groupId}/posts/act`, { id, ...act }),
   thank: (groupId: string, to: string, text: string) => call<{ ok: true; id: string }>('POST', `/groups/${groupId}/thanks`, { to, text }),
   setKindness: (id: string, body: { cause: string; goal: number } | null) => call('PUT', `/groups/${id}/kindness`, body ?? {}),
-  pledge: (id: string, body: { item: PledgeItem; qty: number }) => call<{ ok: true; points: number }>('POST', `/groups/${id}/pledges`, body),
+  pledge: (id: string, body: { item: PledgeItem; qty: number; photoKey: string }) => call<{ ok: true; points: number }>('POST', `/groups/${id}/pledges`, body),
   deliverPledge: (id: string, pledgeId: string, photoKey: string) => call<{ ok: true; points: number }>('POST', `/groups/${id}/pledges/${pledgeId}/delivered`, { photoKey }),
 };
 

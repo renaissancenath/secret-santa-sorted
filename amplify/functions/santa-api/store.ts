@@ -137,7 +137,7 @@ export interface Deed {
   createdAt: string;
 }
 
-export interface Post {
+export interface Post extends Social {
   id: string;
   giverId: string;
   giverName: string;
@@ -195,6 +195,7 @@ export interface Store {
   listStats(): Promise<Stats[]>;
   listPosts(groupId: string): Promise<Post[]>;
   putPost(groupId: string, post: Post): Promise<void>;
+  deletePost(groupId: string, createdAt: string, id: string): Promise<void>;
   listDeeds(): Promise<Deed[]>;
   getDeed(createdAt: string, id: string): Promise<Deed | undefined>;
   putDeed(deed: Deed): Promise<void>;
@@ -351,6 +352,9 @@ export class DynamoStore implements Store {
   private async del(PK: string, SK: string) {
     await this.doc.send(new DeleteCommand({ TableName: this.table, Key: { PK, SK } }));
   }
+  deletePost(groupId: string, createdAt: string, id: string) {
+    return this.del(gpk(groupId), `POST#${createdAt}#${id}`);
+  }
   deleteDeed(createdAt: string, id: string) {
     return this.del('DEEDS', `DEED#${createdAt}#${id}`);
   }
@@ -424,6 +428,7 @@ export class MemoryStore implements Store {
   async getDeed(_c: string, id: string) { return this.clone(this.deeds.get(id)); }
   async putDeed(d: Deed) { this.deeds.set(d.id, this.clone(d)); }
   async deleteDeed(_c: string, id: string) { this.deeds.delete(id); }
+  async deletePost(gid: string, _c: string, id: string) { this.bucket(this.posts, gid).delete(id); }
   async deletePledge(gid: string, _c: string, id: string) { this.bucket(this.pledges, gid).delete(id); }
   thanks = new Map<string, Map<string, Thanks>>();
   async listThanks(gid: string) { return [...this.bucket(this.thanks, gid).values()].map((t) => this.clone(t)); }

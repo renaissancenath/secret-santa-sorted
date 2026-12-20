@@ -71,7 +71,7 @@ export function SendGift({ groupId, toName, onSent }: { groupId: string; toName:
           <>
             <Plus size={28} />
             <span>Add a photo of the parcel</span>
-            <small>+10 points with a photo</small>
+            <small>Needed: no photo, no post</small>
           </>
         )}
       </button>
@@ -80,7 +80,7 @@ export function SendGift({ groupId, toName, onSent }: { groupId: string; toName:
         Your note to them (it goes in the envelope with the photo)
         <input value={caption} maxLength={200} onChange={(e) => setCaption(e.target.value)} placeholder={`Wrapped and on its way to ${toName}`} />
       </label>
-      <button className="btn red big" disabled={busy} onClick={send}>
+      <button className="btn red big" disabled={busy || !preview} onClick={send}>
         <Parcel size={20} /> {busy ? 'Posting…' : 'Drop it in the mailbox'}
       </button>
       {error && <p className="error">{error}</p>}

@@ -5,7 +5,7 @@ import { faqAnswer } from '../amplify/functions/santa-api/help';
 import { localCedar } from './helpers/cedar';
 
 describe('Kindness Stocking', () => {
-  it('counts a pledge only once it is delivered with a photo', async () => {
+  it('adds a handover only with a photo, and counts it straight away', async () => {
     const svc = new SantaService(new MemoryStore(), undefined, localCedar);
     const org = { id: 'org' };
     const { groupId, inviteCode } = await svc.createGroup(org, {
@@ -17,25 +17,18 @@ describe('Kindness Stocking', () => {
       kindness: { cause: 'Winter kits for a night shelter', goal: 20 },
     });
     await svc.joinGroup({ id: 'a' }, { code: inviteCode, name: 'Ana', city: 'Delhi' });
-    await svc.pledge(org, groupId, { item: 'blanket', qty: 2 });
-    await svc.pledge({ id: 'a' }, groupId, { item: 'socks', qty: 5 });
-    await expect(svc.pledge({ id: 'stranger' }, groupId, { item: 'socks' })).rejects.toThrow();
-    await expect(svc.pledge(org, groupId, { item: 'yacht' })).rejects.toThrow();
-
-    let view = await svc.getGroupView({ id: 'a' }, groupId);
-    expect(view.kindness).toMatchObject({ total: 0, promised: 7 });
-    const mine = view.kindness.recent.find((r) => r.mine)!;
-    const orgs = view.kindness.recent.find((r) => !r.mine)!;
-    await expect(svc.deliverPledge({ id: 'a' }, groupId, orgs.id, { photoKey: 'deeds/x.jpg' })).rejects.toThrow(/Only the person/);
-    await expect(svc.deliverPledge({ id: 'a' }, groupId, mine.id, {})).rejects.toThrow(/photo/);
-    const r = await svc.deliverPledge({ id: 'a' }, groupId, mine.id, { photoKey: 'deeds/socks.jpg' });
+    await expect(svc.pledge(org, groupId, { item: 'blanket', qty: 2 })).rejects.toThrow(/photo/);
+    await expect(svc.pledge(org, groupId, { item: 'blanket', qty: 2, photoKey: '../x' })).rejects.toThrow(/photo/);
+    await expect(svc.pledge({ id: 'stranger' }, groupId, { item: 'socks', photoKey: 'deeds/s.jpg' })).rejects.toThrow();
+    await expect(svc.pledge(org, groupId, { item: 'yacht', photoKey: 'deeds/y.jpg' })).rejects.toThrow();
+    const r = await svc.pledge({ id: 'a' }, groupId, { item: 'socks', qty: 5, photoKey: 'deeds/socks.jpg' });
     expect(r.points).toBeGreaterThan(0);
-    await svc.deliverPledge(org, groupId, orgs.id, { photoKey: 'deeds/blanket.jpg' });
-    view = await svc.getGroupView({ id: 'a' }, groupId);
+    await svc.pledge(org, groupId, { item: 'blanket', qty: 2, photoKey: 'deeds/blanket.jpg' });
+    const view = await svc.getGroupView({ id: 'a' }, groupId);
     expect(view.kindness).toMatchObject({ cause: 'Winter kits for a night shelter', goal: 20, total: 7, promised: 0 });
     expect(view.kindness.totals).toEqual({ blanket: 2, socks: 5 });
     expect(view.kindness.cities.sort()).toEqual(['Delhi', 'Pune']);
-    expect(view.group.budget).toBe(0);
+    expect(view.kindness.recent.every((p) => p.proofKey)).toBe(true);
   });
 });
 

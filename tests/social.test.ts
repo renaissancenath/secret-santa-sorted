@@ -90,9 +90,8 @@ describe('Kindness Stocking both ways round', () => {
       me: { name: 'Ana', city: 'Pune' }, kindness: { cause: 'Shelter kits', goal: 10 },
     });
     await svc.joinGroup(b, { code: inviteCode, name: 'Ben', city: 'Delhi' });
-    await svc.pledge(a, groupId, { item: 'blanket', qty: 2 });
+    await svc.pledge(a, groupId, { item: 'blanket', qty: 2, photoKey: 'deeds/a.jpg' });
     const p = (await svc.getGroupView(a, groupId)).kindness.recent[0];
-    await svc.deliverPledge(a, groupId, p.id, { photoKey: 'deeds/a.jpg' });
     const before = (await svc.getMe(a)).stats.points;
     await expect(svc.kindnessAct(b, groupId, { type: 'pledge', id: p.id, action: 'delete' })).rejects.toThrow(/Only the person/);
     await svc.kindnessAct(b, groupId, { type: 'pledge', id: p.id, action: 'cheer', on: true });
@@ -102,6 +101,28 @@ describe('Kindness Stocking both ways round', () => {
     expect(view.kindness.recent).toHaveLength(0);
     expect(view.kindness.total).toBe(0);
     expect((await svc.getMe(a)).stats.points).toBe(before - 16);
+  });
+});
+
+describe('gift wall', () => {
+  it('only shows gifts sent with a photo, and supports likes, reports and delete', async () => {
+    const svc = new SantaService(new MemoryStore(), undefined, localCedar);
+    const { groupId, inviteCode } = await svc.createGroup(a, {
+      name: 'Office', budget: 500, currency: 'INR', exchangeDate: '2026-12-25', me: { name: 'Ana', city: 'Pune' },
+    });
+    for (const [u, n] of [[b, 'Ben'], [c, 'Cal'], [d, 'Dee']] as const) await svc.joinGroup(u, { code: inviteCode, name: n, city: 'Goa' });
+    await svc.runDraw(a, groupId);
+    await svc.markShipped(a, groupId, {});
+    expect((await svc.getGroupView(b, groupId)).posts).toHaveLength(0);
+    await svc.markShipped(b, groupId, { photoKey: 'proofs/b.jpg' });
+    const post = (await svc.getGroupView(c, groupId)).posts[0];
+    expect(post.photoKey).toBe('proofs/b.jpg');
+    await svc.postAct(c, groupId, { id: post.id, action: 'cheer', on: true });
+    expect((await svc.getGroupView(c, groupId)).posts[0].cheers).toBe(1);
+    await expect(svc.postAct(c, groupId, { id: post.id, action: 'delete' })).rejects.toThrow(/own posts/);
+    await expect(svc.postAct(b, groupId, { id: post.id, action: 'report' })).rejects.toThrow(/own post/);
+    await svc.postAct(b, groupId, { id: post.id, action: 'delete' });
+    expect((await svc.getGroupView(c, groupId)).posts).toHaveLength(0);
   });
 });
 

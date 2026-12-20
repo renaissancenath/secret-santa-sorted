@@ -55,6 +55,7 @@ const routes: Array<[string, RegExp, Route]> = [
   ['POST', /^\/groups\/([\w-]+)\/pledges$/, (u, [id], b) => service.pledge(u, id, b)],
   ['POST', /^\/groups\/([\w-]+)\/kindness\/act$/, (u, [id], b) => service.kindnessAct(u, id, b)],
   ['POST', /^\/groups\/([\w-]+)\/thanks$/, (u, [id], b) => service.sendThanks(u, id, b)],
+  ['POST', /^\/groups\/([\w-]+)\/posts\/act$/, (u, [id], b) => service.postAct(u, id, b)],
   ['POST', /^\/groups\/([\w-]+)\/pledges\/([\w-]+)\/delivered$/, (u, [id, pid], b) => service.deliverPledge(u, id, pid, b)],
 ];
 

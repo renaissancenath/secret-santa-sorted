@@ -105,7 +105,7 @@ GitHub Actions also typechecks, tests and builds every push.
 npm install
 npx ampx sandbox   # your own backend
 npm run dev
-npm test           # 39 tests
+npm test           # 40 tests
 ```
 
 ## Credits

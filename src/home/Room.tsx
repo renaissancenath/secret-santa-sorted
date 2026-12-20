@@ -626,9 +626,9 @@ function Fireplace({ home, onChange }: { home: HomeData; onChange: () => void })
         <KindnessStocking
           view={view}
           busy={false}
-          onPledge={async (item, qty) => {
-            const r = await api.pledge(view.group.id, { item, qty });
-            toast(r.points ? `Thank you. +${r.points} points` : 'Promised. Hand it over and add a photo to earn points.');
+          onPledge={async (item, qty, photoKey) => {
+            const r = await api.pledge(view.group.id, { item, qty, photoKey });
+            toast(`Handover added. Thank you. +${r.points} points`);
             reload();
             onChange();
           }}
@@ -656,7 +656,7 @@ function Board({ home }: { home: HomeData }) {
   const [board, setBoard] = useState<Leaderboard | null>(null);
   const [tab, setTab] = useState<'top' | 'kind' | 'cities' | 'wall'>('top');
   const [groupId, setGroupId] = useState<string | null>(firstActive(home));
-  const { view } = useGroup(tab === 'wall' ? groupId : null);
+  const { view, reload: reloadWall } = useGroup(tab === 'wall' ? groupId : null);
   useEffect(() => {
     api.leaderboard().then(setBoard).catch(() => {});
   }, []);
@@ -765,7 +765,7 @@ function Board({ home }: { home: HomeData }) {
       ) : (
         <>
           <GroupPicker home={home} value={groupId} onPick={setGroupId} />
-          {view ? (view.posts.length ? <GiftWall view={view} /> : <p className="empty-note">No gifts posted yet. Be the first: send yours from the mailbox.</p>) : <div className="loader"><Parcel size={40} /></div>}
+          {view ? (view.posts.length ? <GiftWall view={view} onChanged={reloadWall} /> : <p className="empty-note">No gifts posted yet. Be the first: send yours from the mailbox.</p>) : <div className="loader"><Parcel size={40} /></div>}
         </>
       )}
     </div>

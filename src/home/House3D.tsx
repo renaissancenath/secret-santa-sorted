@@ -934,9 +934,10 @@ function buildHouse(scene: THREE.Scene) {
       scene.add(b);
     }
     // stepping stones to the street
-    for (let i = 0; i < 6; i++) {
+    // They end at the snowbank, so none of them lies on the road.
+    for (let i = 0; i < 4; i++) {
       const st = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.3, 0.05, 10), std('#7d8391', { roughness: 1 }));
-      st.position.set(W + 2.4 + i * 0.75, 0.0, -0.1 + Math.sin(i) * 0.25);
+      st.position.set(W + 2.4 + i * 0.75, 0.03, -0.1 + Math.sin(i) * 0.25);
       scene.add(st);
     }
 
