@@ -13,7 +13,7 @@
 ![Amazon Bedrock](https://img.shields.io/badge/Amazon-Bedrock-01A88D?logo=amazonaws&logoColor=white)
 ![three.js](https://img.shields.io/badge/three.js-3D-000000?logo=threedotjs&logoColor=white)
 
-**Play it live: [main.d2yazgetshc7fu.amplifyapp.com](https://main.d2yazgetshc7fu.amplifyapp.com)**
+**Play it live: [main.d2yazgetshc7fu.amplifyapp.com](https://main.d2yazgetshc7fu.amplifyapp.com)** · **Watch the demo: [youtu.be/J9V1zRc4TeQ](https://youtu.be/J9V1zRc4TeQ)**
 
 Hosted on AWS Amplify in the Mumbai region (ap-south-1). Built for WeMakeDevs x AWS **Winter Hacks**, December 2026.
 
@@ -52,9 +52,14 @@ So we made a little home you walk around in, and it quietly handles all of that 
 - **Get your match by mail.** Walk out the front door to the mailbox, open the letter, unwrap the present.
 - **Send your gift with a photo.** Your friend sees the parcel photo without finding out it was you.
 - **Drop out late without drama.** The fewest possible people get a new match, and nobody ever sees the list.
-- **Do some good.** The Kindness Stocking and the Good Deeds wall only count kindness with a real photo, so nobody can fake it. Like, comment on, report or delete posts, and see both sides: what you did, and what friends did for you, from thank-you notes to the gift your Santa sent.
+- **Do some good, together with everyone who plays.** One worldwide Kindness Stocking over the fireplace: hand a blanket or a meal to a shelter, add the photo, and it shows up for every player with your city. The Good Deeds wall works the same way. Nothing goes up without a photo, and you can like, comment, report or delete. The "Done for me" tab shows what others did for you.
+- **See every gift on one wall.** Gifts sent with a photo from every exchange appear on a worldwide gift wall. The sender stays "A Secret Santa" until reveal day.
 - **Climb the world rankings.** Top Santas, the kindest players and the warmest cities, across everyone who plays.
 - **Chat with Jingle,** the little robot floating around your home. He runs on Amazon Bedrock, makes small talk and bad jokes when Bedrock isn't available, and likes being petted.
+
+## Who it's for
+
+Friends, cousins, hostel batches and office teams who are spread across cities and still want a Secret Santa in December. Anyone who has signed up can play it in a browser, on a laptop or a phone. The kindness side is there because winter is hard for a lot of people: a gift exchange is a good excuse to also drop a blanket at a shelter.
 
 ## The clever bit
 
@@ -107,6 +112,10 @@ npx ampx sandbox   # your own backend
 npm run dev
 npm test           # 42 tests
 ```
+
+## How it came together
+
+Everything was built during Winter Hacks, from the draw engine and its tests on the first commit to the 3D cabin, the social features and the Cedar policies. The [commit history](https://github.com/renaissancenath/secret-santa-sorted/commits/main) shows each step, and every push to `main` was deployed by Amplify.
 
 ## Credits
 
