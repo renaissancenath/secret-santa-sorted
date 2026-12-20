@@ -1,0 +1,24 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check:
+    name: Typecheck, test and build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Typecheck the backend
+        run: npx tsc -p amplify/tsconfig.json --noEmit
+      - name: Unit tests (draw engine, dropout repair, privacy, kindness proof)
+        run: npx vitest run
+      - name: Build the web app
+        run: npm run build
