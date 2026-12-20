@@ -4,9 +4,9 @@
 
 Built for the WeMakeDevs × AWS **Winter Hacks** (December 2026), on **AWS Amplify, Amazon Cognito, Amazon API Gateway, AWS Lambda, Amazon DynamoDB, Amazon S3 and Amazon Bedrock**.
 
-Instead of a list of buttons, you live in a small cozy home. Your avatar walks to the mailbox to read and send letters, sits at the writing desk to edit your wishlist or run the draw, and changes clothes at the wardrobe. The Christmas tree holds one present for every exchange you're in.
+It plays like a small cozy game. You stand inside a first-person 3D cottage built in three.js: walk with WASD, the arrow keys or a touch joystick, drag to look around, and press E (or tap) to use things. Step out of the front door into the snow to check the mailbox for letters and send your gift, sit down at the writing desk to edit your wishlist or run the draw, and change clothes at the wardrobe. The Christmas tree gets one present for every exchange you're in.
 
-![Your cozy home: wardrobe, fireplace, Christmas tree, writing desk, front door and mailbox](docs/screenshots/home.png)
+![Inside your cottage: Christmas tree, fireplace with stockings, armchair and the writing desk under the window](docs/screenshots/home.png)
 
 | The wardrobe | A letter in the mailbox |
 | --- | --- |
@@ -32,7 +32,7 @@ Riya's hostel friends scattered after college: Pune, Delhi, Bengaluru, Mumbai, K
 - **A fair, valid draw.** Everyone gets exactly one person, never themselves and never an off-limits pair. Mutual pairs (A↔B) are avoided where possible. If the exclusions make a draw impossible, the app says exactly which people are boxed in.
 - **Unwrap to reveal.** Each person taps a present to see who they're buying for, the budget, their city, wishlist and where to send it.
 - **Late dropout, handled quietly.** The organiser (or the person leaving) marks a dropout. The server fixes the draw so **the fewest possible people get a new match**, everyone else keeps theirs, and only the affected people see "you have a new match".
-- **Your own cozy home.** Sign in and you're back in your room, exactly as you left it: your name, city, outfit, points and exchanges are saved to your account.
+- **Your own cozy home, in 3D.** Sign in and you're back in your cottage, exactly as you left it: your name, city, outfit, points and exchanges are saved to your account.
   - **Mailbox:** new matches, "your match changed" notices, "a gift is on its way" and reveal-day letters arrive here, with a red flag and a badge when there's something unread.
   - **Writing desk:** your letter to Santa (wishlist and delivery note) and, for organisers, off-limits pairs, the draw and dropouts.
   - **Wardrobe:** hats, jumpers, scarves, hair and colours for your avatar.

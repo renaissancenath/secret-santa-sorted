@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { api, type BoardRow, type GroupView, type HomeData, type MailItem } from '../api';
-import RoomScene, { SPOT_LABEL, SPOT_X, type Spot } from './RoomScene';
+import { SPOT_LABEL, type Spot } from './RoomScene';
+import House3D, { type Goal } from './House3D';
 import Avatar from './Avatar';
 import Wardrobe from './Wardrobe';
 import Home, { daysUntil, money } from '../Home';
@@ -26,13 +27,10 @@ const DOCK: { spot: Spot; icon: (p: { size?: number }) => ReactNode }[] = [
 export default function Room({ inviteCode }: { inviteCode?: string }) {
   const [home, setHome] = useState<HomeData | null>(null);
   const [error, setError] = useState('');
-  const [x, setX] = useState(46);
-  const [facing, setFacing] = useState<1 | -1>(1);
-  const [walking, setWalking] = useState(false);
+  const [goal, setGoal] = useState<Goal>({ spot: null, n: 0 });
   const [panel, setPanel] = useState<Spot | null>(null);
   const [toastText, setToastText] = useState<string | null>(null);
   const [burst, setBurst] = useState(0);
-  const walkTimer = useRef<number | undefined>(undefined);
 
   const load = useCallback(() => api.home().then(setHome).catch((e) => setError(e.message)), []);
 
@@ -45,7 +43,7 @@ export default function Room({ inviteCode }: { inviteCode?: string }) {
   // First visit: open the wardrobe so they can make their avatar. With an invite link: go to the door.
   useEffect(() => {
     if (!home) return;
-    if (!home.profile) setPanel('wardrobe');
+    if (!home.profile) walkTo('wardrobe');
     else if (inviteCode) walkTo('door');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [home === null]);
@@ -62,16 +60,8 @@ export default function Room({ inviteCode }: { inviteCode?: string }) {
   }, []);
 
   function walkTo(spot: Spot) {
-    const target = SPOT_X[spot];
-    const distance = Math.abs(target - x);
-    setFacing(target < x ? -1 : 1);
-    setWalking(distance > 1);
-    setX(target);
-    window.clearTimeout(walkTimer.current);
-    walkTimer.current = window.setTimeout(() => {
-      setWalking(false);
-      setPanel(spot);
-    }, Math.min(1400, 250 + distance * 22));
+    setPanel(null);
+    setGoal((g) => ({ spot, n: g.n + 1 }));
   }
 
   const look = home?.profile?.avatar ?? DEFAULT_AVATAR;
@@ -100,23 +90,16 @@ export default function Room({ inviteCode }: { inviteCode?: string }) {
         {home && home.groups.length > 0 && <NextDate home={home} />}
       </div>
 
-      <div className="room-frame">
-        <RoomScene onSpot={walkTo} unread={unread} presents={home?.groups.length ?? 0} highlight={panel} />
-        <div className="room-avatar" style={{ left: `${x}%` }}>
-          <Avatar look={look} size={150} walking={walking} facing={facing} />
-        </div>
-        {!panel && home && (
-          <div className="room-hint">
-            {unread > 0 ? (
-              <>You’ve got mail. Tap the mailbox.</>
-            ) : home.groups.length === 0 ? (
-              <>Start an exchange at the desk, or open the door to join one.</>
-            ) : (
-              <>Tap anything in the room.</>
-            )}
-          </div>
-        )}
-      </div>
+      <House3D
+        goal={goal}
+        paused={!!panel}
+        onPick={walkTo}
+        onArrive={(spot) => setPanel(spot)}
+        unread={unread}
+        presents={home?.groups.length ?? 0}
+        labels={SPOT_LABEL}
+      />
+      {!panel && home && unread > 0 && <div className="mail-banner">You've got mail. Head out the front door to the mailbox.</div>}
 
       <nav className="dock" aria-label="Rooms">
         {DOCK.map(({ spot, icon: I }) => (
@@ -141,6 +124,7 @@ export default function Room({ inviteCode }: { inviteCode?: string }) {
                 if (first) {
                   toast('Welcome home!');
                   setPanel(null);
+                  setGoal((g) => ({ spot: 'home', n: g.n + 1 }));
                 } else toast('Looking festive.');
               }}
             />

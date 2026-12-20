@@ -78,7 +78,7 @@ function SignedInOrLanding({ route }: { route: string }) {
   if (authStatus === 'authenticated') {
     return (
       <>
-        <WinterScene lively={false} />
+        {route.startsWith('/g/') && <WinterScene lively={false} />}
         <Shell
           route={route}
           who={<span className="email">{user?.signInDetails?.loginId}</span>}

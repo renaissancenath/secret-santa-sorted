@@ -645,3 +645,45 @@ label.check small { color: var(--ink-soft); font-weight: 400; }
   .mirror { position: static; }
   .my-stats { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* ---------- First-person 3D home ---------- */
+.house3d { position: fixed; inset: 0; z-index: -1; background: #0b1430; }
+.house3d canvas { display: block; width: 100%; height: 100%; cursor: grab; }
+.shell.at-home { pointer-events: none; max-width: none; padding-top: 22px; }
+.shell.at-home .topbar, .shell.at-home .hud > *, .shell.at-home .dock, .shell.at-home .sheet-backdrop, .shell.at-home .error, .shell.at-home .toast { pointer-events: auto; }
+.shell.at-home .topbar { text-shadow: 0 2px 12px rgba(0, 0, 0, 0.7); }
+.house-labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.house-label { position: absolute; left: 0; top: 0; pointer-events: auto; border: 1px solid rgba(255, 236, 200, 0.45); background: rgba(28, 14, 10, 0.62); color: #fff4dc; font: 600 0.82rem var(--font-body); letter-spacing: 0.02em; padding: 6px 12px; border-radius: 999px; cursor: pointer; white-space: nowrap; backdrop-filter: blur(4px); transition: opacity 0.25s, background 0.2s; }
+.house-label::after { content: ''; position: absolute; left: 50%; bottom: -6px; width: 10px; height: 10px; background: inherit; border-right: 1px solid rgba(255, 236, 200, 0.45); border-bottom: 1px solid rgba(255, 236, 200, 0.45); transform: translateX(-50%) rotate(45deg); }
+.house-label.near, .house-label:hover { background: #b3122e; border-color: #f2c14e; }
+.house-label.has-mail { background: #b3122e; animation: mailPulse 1.6s ease-in-out infinite; }
+@keyframes mailPulse { 50% { box-shadow: 0 0 0 8px rgba(242, 193, 78, 0.25); } }
+.use-prompt { position: fixed; left: 50%; bottom: 120px; transform: translateX(-50%); z-index: 5; display: flex; gap: 10px; align-items: center; border: 1.5px solid #f2c14e; background: rgba(30, 14, 8, 0.78); color: #fff4dc; font: 600 1rem var(--font-body); padding: 10px 20px 10px 12px; border-radius: 14px; cursor: pointer; pointer-events: auto; animation: promptIn 0.25s ease; backdrop-filter: blur(6px); }
+.use-prompt kbd { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 7px; background: #f2c14e; color: #2b1a10; font: 700 0.95rem var(--font-body); box-shadow: 0 3px 0 #a87a1e; }
+@keyframes promptIn { from { opacity: 0; transform: translate(-50%, 10px); } }
+.joystick { position: fixed; z-index: 5; width: 110px; height: 110px; margin: -55px 0 0 -55px; border-radius: 50%; border: 2px solid rgba(255, 244, 220, 0.5); background: rgba(20, 10, 6, 0.3); pointer-events: none; display: grid; place-items: center; }
+.joystick span { width: 46px; height: 46px; border-radius: 50%; background: rgba(242, 193, 78, 0.9); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5); }
+.controls-hint { position: fixed; left: 50%; bottom: 84px; transform: translateX(-50%); z-index: 2; color: rgba(255, 244, 220, 0.75); font: 500 0.8rem var(--font-body); text-shadow: 0 1px 6px #000; pointer-events: none; white-space: nowrap; }
+.mail-banner { position: fixed; left: 50%; top: 18px; transform: translateX(-50%); z-index: 3; background: #b3122e; color: #fff4dc; font: 600 0.92rem var(--font-body); padding: 9px 18px; border-radius: 999px; box-shadow: 0 10px 24px -8px rgba(0, 0, 0, 0.6); pointer-events: none; animation: promptIn 0.3s ease; }
+.shell.at-home .dock { position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); margin: 0; z-index: 4; flex-wrap: nowrap; gap: 6px; padding: 6px; background: rgba(24, 12, 8, 0.55); border: 1px solid rgba(255, 236, 200, 0.2); border-radius: 18px; backdrop-filter: blur(8px); }
+.shell.at-home .dock button { min-width: 0; padding: 8px 10px; }
+.shell.at-home .dock button span { font-size: 0.72rem; }
+.shell.at-home .sheet-backdrop { background: rgba(10, 5, 3, 0.35); backdrop-filter: none; }
+@media (max-width: 820px) {
+  .shell.at-home .dock button span { display: none; }
+  .controls-hint { bottom: 76px; font-size: 0.72rem; white-space: normal; width: 90%; text-align: center; }
+  .use-prompt { bottom: 110px; }
+  .mail-banner { top: auto; bottom: 150px; font-size: 0.8rem; }
+}
+.shell.at-home .foot { display: none; }
+@media (max-width: 820px) {
+  .shell.at-home .hud { gap: 6px; }
+  .shell.at-home .hud > * { padding: 6px 10px; }
+  .shell.at-home .hud .date-chip { display: none; }
+}
+@media (max-width: 820px) {
+  .shell.at-home .dock { bottom: 78px; }
+  .shell.at-home .controls-hint { bottom: 138px; }
+  .use-prompt { bottom: 168px; }
+  .mail-banner { bottom: 210px; }
+}
