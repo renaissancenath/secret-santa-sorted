@@ -26,18 +26,19 @@ export function money(amount: number, currency: string) {
 
 const PRESETS = [0, 300, 500, 1000, 2000];
 
-export default function Home({ inviteCode }: { inviteCode?: string }) {
+export default function Home({ inviteCode, only, profile }: { inviteCode?: string; only?: 'create' | 'join'; profile?: { name: string; city: string } | null }) {
   const [groups, setGroups] = useState<GroupSummary[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [myName, setMyName] = useState('');
-  const [myCity, setMyCity] = useState('');
-  const [mode, setMode] = useState<'join' | 'create' | null>(inviteCode ? 'join' : null);
+  const [myName, setMyName] = useState(profile?.name ?? '');
+  const [myCity, setMyCity] = useState(profile?.city ?? '');
+  const [mode, setMode] = useState<'join' | 'create' | null>(only ?? (inviteCode ? 'join' : null));
   const [code, setCode] = useState(inviteCode ?? '');
   const [form, setForm] = useState({ name: '', budget: 500, currency: 'INR', exchangeDate: nextChristmas() });
   const [kind, setKind] = useState({ on: true, cause: 'Winter kits for a night shelter in our cities', goal: 25 });
 
   useEffect(() => {
+    if (only) return;
     api.myGroups().then(setGroups).catch((e) => setError(e.message));
     fetchUserAttributes()
       .then((a) => setMyName((n) => n || a.preferred_username || ''))
@@ -88,6 +89,10 @@ export default function Home({ inviteCode }: { inviteCode?: string }) {
       </label>
     </div>
   );
+
+  if (only) {
+    return <div className="home only">{mode === 'create' ? createForm() : joinForm()}</div>;
+  }
 
   return (
     <div className="home">
@@ -140,7 +145,14 @@ export default function Home({ inviteCode }: { inviteCode?: string }) {
         </button>
       </div>
 
-      {mode === 'create' && (
+      {mode === 'create' && createForm()}
+      {mode === 'join' && joinForm()}
+      {!mode && error && <p className="error on-dark">{error}</p>}
+    </div>
+  );
+
+  function createForm() {
+    return (
         <form onSubmit={create} className="paper form-card">
           {aboutMe}
           <label>
@@ -209,9 +221,11 @@ export default function Home({ inviteCode }: { inviteCode?: string }) {
           </button>
           {error && <p className="error">{error}</p>}
         </form>
-      )}
+    );
+  }
 
-      {mode === 'join' && (
+  function joinForm() {
+    return (
         <form onSubmit={join} className="paper form-card">
           <label>
             Invite code
@@ -223,8 +237,6 @@ export default function Home({ inviteCode }: { inviteCode?: string }) {
           </button>
           {error && <p className="error">{error}</p>}
         </form>
-      )}
-      {!mode && error && <p className="error on-dark">{error}</p>}
-    </div>
-  );
+    );
+  }
 }

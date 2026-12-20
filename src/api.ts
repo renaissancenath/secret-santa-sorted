@@ -26,9 +26,61 @@ export interface MemberSummary {
   isOrganizer: boolean;
 }
 
+import type { AvatarLook } from '../amplify/functions/santa-api/avatar';
+export type { AvatarLook };
+
+export interface Profile {
+  userId: string;
+  name: string;
+  city: string;
+  avatar: AvatarLook;
+}
+
+export interface MyStats {
+  points: number;
+  exchanges: number;
+  gifts: number;
+  pledges: number;
+  organised: number;
+  level: string;
+}
+
+export interface MailItem {
+  id: string;
+  kind: 'todo' | 'match' | 'changed' | 'incoming' | 'reveal';
+  groupId: string;
+  groupName: string;
+  text: string;
+  at: string;
+}
+
+export interface HomeData {
+  profile: Profile | null;
+  stats: MyStats;
+  groups: (GroupSummary & { hasWishlist: boolean; active: boolean })[];
+  mail: MailItem[];
+}
+
+export interface BoardRow {
+  rank: number;
+  userId: string;
+  name: string;
+  city: string;
+  avatar: AvatarLook;
+  points: number;
+  exchanges: number;
+  gifts: number;
+  pledges: number;
+  level: string;
+  isMe: boolean;
+}
+
 export type PledgeItem = 'blanket' | 'sweater' | 'socks' | 'meal' | 'books' | 'toy';
 
 export interface GroupView {
+  revealDay: boolean;
+  reveal: { giver: string; receiver: string }[];
+  posts: { id: string; from: string; fromCity: string; to: string; toCity: string; photoKey: string | null; caption: string; createdAt: string; mine: boolean }[];
   kindness: {
     cause: string | null;
     goal: number | null;
@@ -58,8 +110,10 @@ export interface GroupView {
     deliveryNote: string;
     changedAt: string | null;
     shippedAt: string | null;
+    openedAt: string | null;
+    proofKey: string | null;
   };
-  mySanta: null | { shippedAt: string | null };
+  mySanta: null | { shippedAt: string | null; name: string | null; proofKey: string | null };
 }
 
 export class ApiError extends Error {}
@@ -107,9 +161,15 @@ export const api = {
       `/groups/${id}/dropout`,
       { userId },
     ),
-  shipped: (id: string, shipped: boolean) => call('POST', `/groups/${id}/shipped`, { shipped }),
+  shipped: (id: string, body: { shipped: boolean; photoKey?: string; caption?: string }) =>
+    call<{ ok: true; points: number }>('POST', `/groups/${id}/shipped`, body),
+  opened: (id: string) => call('POST', `/groups/${id}/opened`),
+  home: () => call<HomeData>('GET', '/home'),
+  me: () => call<{ profile: Profile | null; stats: MyStats }>('GET', '/me'),
+  saveMe: (body: { name: string; city: string; avatar: AvatarLook }) => call<{ profile: Profile; stats: MyStats }>('PUT', '/me', body),
+  leaderboard: () => call<{ top: BoardRow[]; me: BoardRow | null; players: number }>('GET', '/leaderboard'),
   setKindness: (id: string, body: { cause: string; goal: number } | null) => call('PUT', `/groups/${id}/kindness`, body ?? {}),
-  pledge: (id: string, body: { item: PledgeItem; qty: number }) => call('POST', `/groups/${id}/pledges`, body),
+  pledge: (id: string, body: { item: PledgeItem; qty: number }) => call<{ ok: true; points: number }>('POST', `/groups/${id}/pledges`, body),
 };
 
 /** Ask Jingle (Amazon Bedrock behind the public /help route). Falls back to built-in answers offline. */

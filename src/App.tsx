@@ -1,6 +1,6 @@
-import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
+import React, { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Authenticator, useAuthenticator } from '@aws-amplify/ui-react';
-import Home from './Home';
+import Room from './home/Room';
 import GroupPage from './GroupPage';
 import WinterScene from './scene/WinterScene';
 import Intro from './landing/Intro';
@@ -27,13 +27,15 @@ export const go = (path: string) => {
   window.location.hash = path;
 };
 
-const MockBar = lazy(() => import('./dev/MockBar'));
+// Optional developer tooling kept outside the repository. Always empty in deployed builds.
+const devTools = import.meta.glob('./dev/MockBar.tsx');
+const MockBar = import.meta.env.MODE === 'mock' && devTools['./dev/MockBar.tsx'] ? lazy(devTools['./dev/MockBar.tsx'] as () => Promise<{ default: React.ComponentType<{ children: (who: string) => ReactNode }> }>) : null;
 
 function Shell({ who, action, route }: { who: ReactNode; action: ReactNode; route: string }) {
   const groupMatch = route.match(/^\/g\/([\w-]+)/);
   const joinMatch = route.match(/^\/join\/(\w+)/);
   return (
-    <div className="shell">
+    <div className={`shell ${groupMatch ? '' : 'at-home'}`}>
       <Garland />
       <header className="topbar">
         <a href="#/" className="brand">
@@ -45,7 +47,7 @@ function Shell({ who, action, route }: { who: ReactNode; action: ReactNode; rout
         </div>
       </header>
       <main>
-        {groupMatch ? <GroupPage key={groupMatch[1]} groupId={groupMatch[1]} /> : <Home inviteCode={joinMatch?.[1]} />}
+        {groupMatch ? <GroupPage key={groupMatch[1]} groupId={groupMatch[1]} /> : <Room inviteCode={joinMatch?.[1]} />}
       </main>
       <Footer />
     </div>
@@ -105,13 +107,13 @@ export default function App() {
   return (
     <>
       {intro && <Intro onDone={() => setIntro(false)} />}
-      {import.meta.env.VITE_MOCK && route === '/landing' ? (
+      {MockBar && route === '/landing' ? (
         <Authenticator.Provider>
           <WinterScene lively />
           <Landing auth={<Authenticator signUpAttributes={['preferred_username']} formFields={authFields} />} />
           <Footer />
         </Authenticator.Provider>
-      ) : import.meta.env.VITE_MOCK ? (
+      ) : MockBar ? (
         <>
           <WinterScene lively={false} />
           <Suspense fallback={null}>

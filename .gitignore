@@ -6,3 +6,5 @@ amplifyconfiguration*
 .env*
 *.log
 .DS_Store
+src/dev/
+vite.mock.config.ts

@@ -4,6 +4,7 @@ import { daysUntil, money } from './Home';
 import { playChime } from './audio/music';
 import Confetti from './ui/Confetti';
 import Postmark from './ui/Postmark';
+import { ProofPhoto, SendGift } from './home/Photos';
 import { askJingleAbout, setJingleContext } from './chat/ChatWidget';
 import {
   Back, Calendar, Check, Coin, Copy, Gift, Hat, Lock, Parcel, People, Pin, Plus, Close, Scroll, Envelope, Shuffle, Stocking, pledgeIcons,
@@ -135,14 +136,17 @@ export default function GroupPage({ groupId }: { groupId: string }) {
           budget={group.budget}
           currency={group.currency}
           busy={busy}
-          onShipped={(s) => act(async () => { await api.shipped(group.id, s); })}
+          onShipped={(s) => act(async () => { await api.shipped(group.id, { shipped: s }); })}
+          onSent={(p) => { setNotice({ kind: 'ok', text: `Posted to the gift wall. +${p} points.` }); load(); }}
         />
       )}
       {group.status === 'drawn' && mySanta?.shippedAt && me.status === 'active' && (
-        <div className="notice ok">
+        <div className="notice ok incoming">
           <Parcel size={22} /> <span>Your Secret Santa has sent your gift. No peeking.</span>
+          {mySanta.proofKey && <ProofPhoto path={mySanta.proofKey} alt="Your incoming gift" />}
         </div>
       )}
+      {view.revealDay && <RevealBoard view={view} />}
       {me.status === 'dropped' && <div className="notice warn">You’ve left this exchange. Your Santa was quietly given someone else.</div>}
 
       <div className="columns">
@@ -205,6 +209,8 @@ export default function GroupPage({ groupId }: { groupId: string }) {
         </div>
       )}
 
+      <GiftWall view={view} />
+
       <KindnessStocking
         view={view}
         busy={busy}
@@ -241,8 +247,8 @@ function dropoutMessage(name: string, isMe: boolean, changed: number, strategy: 
   return `${who} Fixed: ${changed} ${changed === 1 ? 'person has' : 'people have'} a new match, everyone else keeps theirs, and nobody saw the list.`;
 }
 
-function RevealCard({
-  groupId, match, budget, currency, onShipped, busy,
+export function RevealCard({
+  groupId, match, budget, currency, onShipped, busy, onSent,
 }: {
   groupId: string;
   match: NonNullable<GroupView['myMatch']>;
@@ -250,9 +256,10 @@ function RevealCard({
   currency: string;
   onShipped: (shipped: boolean) => void;
   busy: boolean;
+  onSent?: (points: number) => void;
 }) {
-  const key = `revealed:${groupId}:${match.name}`;
-  const [open, setOpen] = useState(() => localStorage.getItem(key) === '1');
+  const [open, setOpen] = useState(() => !!match.openedAt);
+  const [sending, setSending] = useState(false);
   const [opening, setOpening] = useState(false);
   const [burst, setBurst] = useState(0);
 
@@ -260,10 +267,8 @@ function RevealCard({
     setOpening(true);
     playChime();
     setTimeout(() => setBurst(Date.now()), 450);
-    setTimeout(() => {
-      localStorage.setItem(key, '1');
-      setOpen(true);
-    }, 900);
+    api.opened(groupId).catch(() => {});
+    setTimeout(() => setOpen(true), 900);
   };
 
   return (
@@ -329,18 +334,31 @@ function RevealCard({
                 </button>
               </>
             ) : (
-              <button className="btn red" disabled={busy} onClick={() => onShipped(true)}>
-                <Parcel size={18} /> I’ve sent it
-              </button>
+              !sending && (
+                <button className="btn red" disabled={busy} onClick={() => setSending(true)}>
+                  <Parcel size={18} /> I’ve sent it
+                </button>
+              )
             )}
           </div>
+          {match.shippedAt && match.proofKey && <ProofPhoto path={match.proofKey} alt="Your gift" />}
+          {sending && !match.shippedAt && (
+            <SendGift
+              groupId={groupId}
+              toName={match.name}
+              onSent={(p) => {
+                setSending(false);
+                onSent?.(p);
+              }}
+            />
+          )}
         </section>
       )}
     </>
   );
 }
 
-function MyWishlist({ groupId, me, zeroBudget, onSaved }: { groupId: string; me: GroupView['me']; zeroBudget: boolean; onSaved: () => void }) {
+export function MyWishlist({ groupId, me, zeroBudget, onSaved }: { groupId: string; me: GroupView['me']; zeroBudget: boolean; onSaved: () => void }) {
   const [wishes, setWishes] = useState<string[]>(me.wishlist.length ? me.wishlist : ['']);
   const [note, setNote] = useState(me.deliveryNote);
   const [city, setCity] = useState(me.city);
@@ -409,7 +427,7 @@ function MyWishlist({ groupId, me, zeroBudget, onSaved }: { groupId: string; me:
   );
 }
 
-function MemberRow({
+export function MemberRow({
   member, tone, isMe, isOrganizerView, busy, onRemove,
 }: {
   member: GroupView['members'][number];
@@ -463,7 +481,7 @@ function MemberRow({
   );
 }
 
-function OrganiserPanel({
+export function OrganiserPanel({
   view, busy, onAddExclusion, onRemoveExclusion, onDraw,
 }: {
   view: GroupView;
@@ -560,7 +578,7 @@ const ITEMS: { id: PledgeItem; label: string }[] = [
   { id: 'toy', label: 'Toy' },
 ];
 
-function KindnessStocking({
+export function KindnessStocking({
   view, busy, onPledge, onSetup,
 }: {
   view: GroupView;
@@ -652,6 +670,61 @@ function KindnessStocking({
         )}
         <p className="hint">Hand your pledge to a shelter, community fridge or donation drive near you before exchange day.</p>
       </div>
+    </section>
+  );
+}
+
+export function RevealBoard({ view }: { view: GroupView }) {
+  return (
+    <section className="paper reveal-board">
+      <h2 className="card-title">
+        <Gift size={24} /> Reveal day
+      </h2>
+      {view.mySanta?.name && (
+        <p className="big-reveal">
+          Your Secret Santa was <span className="hand-name">{view.mySanta.name}</span>
+        </p>
+      )}
+      <ul className="reveal-list">
+        {view.reveal.map((r, i) => (
+          <li key={i}>
+            <b>{r.giver}</b> <span className="dir-label">→</span> <b>{r.receiver}</b>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+export function GiftWall({ view }: { view: GroupView }) {
+  if (!view.posts.length) {
+    return view.group.status === 'drawn' ? (
+      <section className="paper gift-wall empty">
+        <h2 className="card-title">
+          <Parcel size={24} /> Gift wall
+        </h2>
+        <p className="hint">When someone sends their gift, it shows up here with a photo.</p>
+      </section>
+    ) : null;
+  }
+  return (
+    <section className="paper gift-wall">
+      <h2 className="card-title">
+        <Parcel size={24} /> Gift wall
+      </h2>
+      <ul className="polaroids">
+        {view.posts.map((p, i) => (
+          <li key={p.id} className="polaroid" style={{ ['--tilt' as string]: `${((i % 3) - 1) * 2.5}deg` }}>
+            {p.photoKey ? <ProofPhoto path={p.photoKey} alt={`Gift for ${p.to}`} /> : <div className="proof no-photo"><Parcel size={40} /></div>}
+            <p className="caption">{p.caption || `On its way to ${p.to}`}</p>
+            <p className="route">
+              {p.from}
+              {p.fromCity ? `, ${p.fromCity}` : ''} → {p.to}
+              {p.toCity ? `, ${p.toCity}` : ''}
+            </p>
+          </li>
+        ))}
+      </ul>
     </section>
   );
 }
