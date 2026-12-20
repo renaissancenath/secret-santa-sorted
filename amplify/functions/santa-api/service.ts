@@ -318,8 +318,9 @@ export class SantaService {
       : [];
 
     const pledges = await this.store.listPledges(groupId);
+    const delivered = pledges.filter((p) => p.proofKey);
     const totals: Record<string, number> = {};
-    for (const p of pledges) totals[p.item] = (totals[p.item] ?? 0) + p.qty;
+    for (const p of delivered) totals[p.item] = (totals[p.item] ?? 0) + p.qty;
 
     return {
       revealDay,
@@ -328,13 +329,15 @@ export class SantaService {
       kindness: {
         cause: group.kindness?.cause ?? null,
         goal: group.kindness?.goal ?? null,
-        total: pledges.reduce((n, p) => n + p.qty, 0),
+        // Only handovers with a photo count. A promise alone does not fill the stocking.
+        total: delivered.reduce((n, p) => n + p.qty, 0),
+        promised: pledges.filter((p) => !p.proofKey).reduce((n, p) => n + p.qty, 0),
         totals,
-        cities: [...new Set(pledges.map((p) => p.city))],
+        cities: [...new Set(delivered.map((p) => p.city))],
         recent: pledges
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-          .slice(0, 12)
-          .map((p) => ({ name: p.name, city: p.city, item: p.item, qty: p.qty, createdAt: p.createdAt })),
+          .slice(0, 16)
+          .map((p) => ({ id: p.id, name: p.name, city: p.city, item: p.item, qty: p.qty, createdAt: p.createdAt, proofKey: p.proofKey ?? null, mine: p.userId === user.id })),
       },
       group: {
         id: group.id,
@@ -511,6 +514,8 @@ export class SantaService {
     if (!(PLEDGE_ITEMS as readonly string[]).includes(item)) throw new HttpError(400, 'Pick something to give.');
     const qty = Math.round(Number(body?.qty ?? 1));
     if (!Number.isFinite(qty) || qty < 1 || qty > 50) throw new HttpError(400, 'Pledge between 1 and 50.');
+    const open = (await this.store.listPledges(groupId)).filter((p) => p.userId === user.id && !p.proofKey);
+    if (open.length >= 3) throw new HttpError(429, 'Deliver your open pledges with a photo before promising more.');
     await this.store.putPledge(groupId, {
       id: randomUUID(),
       userId: user.id,
@@ -520,8 +525,25 @@ export class SantaService {
       qty,
       createdAt: this.now().toISOString(),
     });
-    await this.award(user, { points: POINTS.pledgeItem * qty, pledges: qty }, me);
-    return { ok: true, points: POINTS.pledgeItem * qty };
+    // No points for a promise: points come when the photo of the handover is added.
+    return { ok: true, points: 0 };
+  }
+
+  /** Mark your own pledge as handed over, with a photo as proof. Only then does it count. */
+  async deliverPledge(user: User, groupId: string, pledgeId: string, body: any) {
+    const group = await this.requireGroup(groupId);
+    const me = await this.requireMember(group, user);
+    const pledge = (await this.store.listPledges(groupId)).find((p) => p.id === pledgeId);
+    if (!pledge) throw new HttpError(404, 'That pledge is gone.');
+    if (pledge.userId !== user.id) throw new HttpError(403, 'Only the person who pledged can mark it delivered.');
+    if (pledge.proofKey) return { ok: true, points: 0 };
+    const photoKey = body?.photoKey;
+    if (typeof photoKey !== 'string' || !/^deeds\/[\w\-./]{1,180}$/.test(photoKey) || photoKey.includes('..'))
+      throw new HttpError(400, 'Add a photo of the handover as proof.');
+    await this.store.putPledge(groupId, { ...pledge, proofKey: photoKey, deliveredAt: this.now().toISOString() });
+    const points = POINTS.pledgeItem * pledge.qty + POINTS.photo;
+    await this.award(user, { points, pledges: pledge.qty }, me);
+    return { ok: true, points };
   }
 
   async markShipped(user: User, groupId: string, body: any) {
@@ -564,7 +586,11 @@ export class SantaService {
 
   // ---------- Good deeds and memories: one wall for everyone, around the world ----------
   async listDeeds(user: User) {
-    const all = (await this.store.listDeeds()).sort((a, b) => b.createdAt.localeCompare(a.createdAt)).slice(0, 80);
+    // Posts reported by 3 different people are hidden.
+    const all = (await this.store.listDeeds())
+      .filter((d) => (d.reportedBy?.length ?? 0) < 3)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, 80);
     return {
       deeds: all.map((d) => ({
         id: d.id,
@@ -577,6 +603,7 @@ export class SantaService {
         photoKey: d.photoKey,
         cheers: d.cheeredBy.length,
         cheered: d.cheeredBy.includes(user.id),
+        reported: (d.reportedBy ?? []).includes(user.id),
         mine: d.userId === user.id,
       })),
       totalDeeds: all.filter((d) => d.kind === 'deed').length,
@@ -592,7 +619,10 @@ export class SantaService {
         throw new HttpError(400, 'That photo could not be used.');
       photoKey = body.photoKey;
     }
-    if (kind === 'deed' && !photoKey) throw new HttpError(400, 'Add a photo as proof of your good deed.');
+    if (!photoKey) throw new HttpError(400, kind === 'deed' ? 'Add a photo as proof of your good deed.' : 'Add a photo of your memory.');
+    const today = this.now().toISOString().slice(0, 10);
+    const mineToday = (await this.store.listDeeds()).filter((d) => d.userId === user.id && d.createdAt.startsWith(today));
+    if (mineToday.length >= 3) throw new HttpError(429, 'You can post 3 times a day. Come back tomorrow.');
     const profile = await this.store.getProfile(user.id);
     const deed: Deed = {
       id: randomUUID(),
@@ -610,6 +640,18 @@ export class SantaService {
     const points = kind === 'deed' ? POINTS.deed : POINTS.memory;
     await this.award(user, { points });
     return { ok: true, points, id: deed.id };
+  }
+
+  async reportDeed(user: User, body: any) {
+    const id = text(body?.id, 'id', 80);
+    const createdAt = text(body?.createdAt, 'createdAt', 40);
+    const deed = await this.store.getDeed(createdAt, id);
+    if (!deed) throw new HttpError(404, 'That post is gone.');
+    if (deed.userId === user.id) throw new HttpError(400, 'You cannot report your own post.');
+    const by = new Set(deed.reportedBy ?? []);
+    by.add(user.id);
+    await this.store.putDeed({ ...deed, reportedBy: [...by] });
+    return { ok: true, hidden: by.size >= 3 };
   }
 
   async cheerDeed(user: User, body: any) {

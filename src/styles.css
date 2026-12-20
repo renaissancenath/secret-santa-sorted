@@ -800,3 +800,15 @@ body.in-house .music-btn, body.in-house .jingle-fab, body.in-house .jingle:not(.
 .intro.leaving .intro-flash { opacity: 1; transition: opacity 0.6s; }
 @keyframes flash { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
 .move-hint { margin-left: 12px; }
+
+/* ---------- Kindness proof ---------- */
+.recent.proofs li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 6px 8px; border-radius: 10px; background: rgba(255,255,255,0.55); }
+.recent.proofs li.open { border: 1.5px dashed var(--line); background: transparent; }
+.recent.proofs li img { width: 46px; height: 46px; object-fit: cover; border-radius: 8px; box-shadow: 0 2px 6px rgba(0,0,0,0.18); }
+.recent.proofs li span { flex: 1; min-width: 160px; }
+.recent.proofs em { font-style: normal; font-size: 0.78rem; padding: 1px 8px; border-radius: 999px; background: #f2e6d6; color: #8a5a2b; margin-left: 4px; }
+.recent.proofs em.ok { background: #dff1e3; color: #23703a; }
+.recent.proofs .error { color: var(--red); width: 100%; }
+.promised { color: var(--ink-soft); font-size: 0.9rem; }
+.deed-body .report { margin-left: 8px; border: none; background: none; color: var(--ink-soft); font: 500 0.78rem var(--font-body); text-decoration: underline; cursor: pointer; }
+.deed-body .report:disabled { text-decoration: none; opacity: 0.6; cursor: default; }

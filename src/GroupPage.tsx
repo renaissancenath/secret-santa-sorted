@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { uploadData } from 'aws-amplify/storage';
 import { api, type GroupView, type PledgeItem } from './api';
 import { daysUntil, money } from './Home';
 import { playChime } from './audio/music';
 import Confetti from './ui/Confetti';
 import Postmark from './ui/Postmark';
-import { ProofPhoto, SendGift } from './home/Photos';
+import { ProofPhoto, SendGift, compress } from './home/Photos';
 import { askJingleAbout, setJingleContext } from './chat/ChatWidget';
 import {
   Back, Calendar, Check, Coin, Copy, Gift, Hat, Lock, Parcel, People, Pin, Plus, Close, Scroll, Envelope, Shuffle, Stocking, pledgeIcons,
@@ -579,12 +580,13 @@ const ITEMS: { id: PledgeItem; label: string }[] = [
 ];
 
 export function KindnessStocking({
-  view, busy, onPledge, onSetup,
+  view, busy, onPledge, onSetup, onDelivered,
 }: {
   view: GroupView;
   busy: boolean;
   onPledge: (item: PledgeItem, qty: number) => void;
   onSetup: (cause: string, goal: number) => void;
+  onDelivered?: (points: number) => void;
 }) {
   const k = view.kindness;
   const [cause, setCause] = useState('Winter kits for a night shelter in our cities');
@@ -637,7 +639,8 @@ export function KindnessStocking({
         </h2>
         <p className="cause">{k.cause}</p>
         <p className="tally">
-          <b>{k.total}</b> of {k.goal} things pledged{k.cities.length ? ` from ${k.cities.join(', ')}` : ''}
+          <b>{k.total}</b> of {k.goal} things handed over, with photo proof{k.cities.length ? `, in ${k.cities.join(', ')}` : ''}
+          {k.promised > 0 && <span className="promised"> · {k.promised} promised, waiting for a photo</span>}
         </p>
         {view.me.status === 'active' && (
           <>
@@ -660,17 +663,60 @@ export function KindnessStocking({
           </>
         )}
         {k.recent.length > 0 && (
-          <ul className="recent">
-            {k.recent.slice(0, 5).map((r, i) => (
-              <li key={i}>
-                <b>{r.name}</b> in {r.city} pledged {r.qty} × {ITEMS.find((x) => x.id === r.item)?.label.toLowerCase()}
+          <ul className="recent proofs">
+            {k.recent.slice(0, 8).map((r) => (
+              <li key={r.id} className={r.proofKey ? 'done' : 'open'}>
+                {r.proofKey && <ProofPhoto path={r.proofKey} alt={`${r.name} handing over ${r.item}`} />}
+                <span>
+                  <b>{r.name}</b> in {r.city}: {r.qty} × {ITEMS.find((x) => x.id === r.item)?.label.toLowerCase()}{' '}
+                  {r.proofKey ? <em className="ok">handed over</em> : <em>promised</em>}
+                </span>
+                {r.mine && !r.proofKey && onDelivered && <DeliverButton groupId={view.group.id} pledgeId={r.id} onDone={onDelivered} />}
               </li>
             ))}
           </ul>
         )}
-        <p className="hint">Hand your pledge to a shelter, community fridge or donation drive near you before exchange day.</p>
+        <p className="hint">Promise something, hand it to a shelter, community fridge or donation drive near you, then add a photo of the handover. Only handovers with a photo fill the stocking and earn points.</p>
       </div>
     </section>
+  );
+}
+
+function DeliverButton({ groupId, pledgeId, onDone }: { groupId: string; pledgeId: string; onDone: (points: number) => void }) {
+  const input = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  return (
+    <>
+      <button className="btn small" disabled={busy} onClick={() => input.current?.click()}>
+        {busy ? 'Uploading…' : 'Add handover photo'}
+      </button>
+      <input
+        ref={input}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        onChange={async (e) => {
+          const f = e.target.files?.[0];
+          if (!f || !f.type.startsWith('image/')) return;
+          setBusy(true);
+          setError('');
+          try {
+            const blob = await compress(f);
+            const key = `deeds/${crypto.randomUUID()}.jpg`;
+            await uploadData({ path: key, data: blob, options: { contentType: 'image/jpeg' } }).result;
+            const r = await api.deliverPledge(groupId, pledgeId, key);
+            onDone(r.points);
+          } catch (err) {
+            setError((err as Error).message);
+          } finally {
+            setBusy(false);
+          }
+        }}
+      />
+      {error && <small className="error">{error}</small>}
+    </>
   );
 }
 

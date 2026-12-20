@@ -12,7 +12,8 @@ describe('good deeds wall', () => {
     await expect(svc.postDeed(a, { kind: 'deed', text: 'x', photoKey: '../etc' })).rejects.toThrow();
     const r = await svc.postDeed(a, { kind: 'deed', text: 'Gave blankets at the station', photoKey: 'deeds/a/1.jpg' });
     expect(r.points).toBe(15);
-    await svc.postDeed(b, { kind: 'memory', text: 'Snow in Manali' });
+    await expect(svc.postDeed(b, { kind: 'memory', text: 'Snow in Manali' })).rejects.toThrow(/photo/);
+    await svc.postDeed(b, { kind: 'memory', text: 'Snow in Manali', photoKey: 'deeds/b/1.jpg' });
     const list = await svc.listDeeds(b);
     expect(list.deeds).toHaveLength(2);
     expect(list.totalDeeds).toBe(1);
@@ -21,5 +22,12 @@ describe('good deeds wall', () => {
     const again = await svc.cheerDeed(b, { id: d.id, createdAt: d.createdAt });
     expect(again.cheers).toBe(1);
     expect((await svc.getMe(a)).stats.points).toBe(15);
+    // three reports from different people hide a post
+    for (const id of ['r1', 'r2', 'r3']) await svc.reportDeed({ id }, { id: d.id, createdAt: d.createdAt });
+    expect((await svc.listDeeds(b)).deeds.find((x) => x.id === d.id)).toBeUndefined();
+    // and nobody can flood the wall
+    await svc.postDeed(a, { kind: 'memory', text: 'two', photoKey: 'deeds/a/2.jpg' });
+    await svc.postDeed(a, { kind: 'memory', text: 'three', photoKey: 'deeds/a/3.jpg' });
+    await expect(svc.postDeed(a, { kind: 'memory', text: 'four', photoKey: 'deeds/a/4.jpg' })).rejects.toThrow(/3 times a day/);
   });
 });

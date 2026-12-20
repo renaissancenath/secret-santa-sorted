@@ -72,6 +72,7 @@ export type DeedPost = {
   photoKey?: string;
   cheers: number;
   cheered: boolean;
+  reported: boolean;
   mine: boolean;
 };
 
@@ -99,9 +100,10 @@ export interface GroupView {
     cause: string | null;
     goal: number | null;
     total: number;
+    promised: number;
     totals: Partial<Record<PledgeItem, number>>;
     cities: string[];
-    recent: { name: string; city: string; item: PledgeItem; qty: number; createdAt: string }[];
+    recent: { id: string; name: string; city: string; item: PledgeItem; qty: number; createdAt: string; proofKey: string | null; mine: boolean }[];
   };
   group: {
     id: string;
@@ -183,10 +185,12 @@ export const api = {
   saveMe: (body: { name: string; city: string; avatar: AvatarLook }) => call<{ profile: Profile; stats: MyStats }>('PUT', '/me', body),
   deeds: () => call<{ deeds: DeedPost[]; totalDeeds: number }>('GET', '/deeds'),
   postDeed: (body: { kind: 'deed' | 'memory'; text: string; photoKey?: string }) => call<{ ok: true; points: number; id: string }>('POST', '/deeds', body),
+  reportDeed: (id: string, createdAt: string) => call<{ ok: true; hidden: boolean }>('POST', '/deeds/report', { id, createdAt }),
   cheerDeed: (id: string, createdAt: string) => call<{ ok: true; cheers: number }>('POST', '/deeds/cheer', { id, createdAt }),
   leaderboard: () => call<{ top: BoardRow[]; me: BoardRow | null; players: number }>('GET', '/leaderboard'),
   setKindness: (id: string, body: { cause: string; goal: number } | null) => call('PUT', `/groups/${id}/kindness`, body ?? {}),
   pledge: (id: string, body: { item: PledgeItem; qty: number }) => call<{ ok: true; points: number }>('POST', `/groups/${id}/pledges`, body),
+  deliverPledge: (id: string, pledgeId: string, photoKey: string) => call<{ ok: true; points: number }>('POST', `/groups/${id}/pledges/${pledgeId}/delivered`, { photoKey }),
 };
 
 /** Ask Jingle (Amazon Bedrock behind the public /help route). Falls back to built-in answers offline. */

@@ -598,13 +598,18 @@ function Fireplace({ home, onChange }: { home: HomeData; onChange: () => void })
           busy={false}
           onPledge={async (item, qty) => {
             const r = await api.pledge(view.group.id, { item, qty });
-            toast(`Thank you. +${r.points} points`);
+            toast(r.points ? `Thank you. +${r.points} points` : 'Promised. Hand it over and add a photo to earn points.');
             reload();
             onChange();
           }}
           onSetup={async (cause, goal) => {
             await api.setKindness(view.group.id, { cause, goal });
             reload();
+          }}
+          onDelivered={(p) => {
+            toast(`Handover proved. +${p} points`);
+            reload();
+            onChange();
           }}
         />
       )}

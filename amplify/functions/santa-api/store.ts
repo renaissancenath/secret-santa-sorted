@@ -103,6 +103,7 @@ export interface Deed {
   text: string;
   photoKey?: string;
   cheeredBy: string[];
+  reportedBy?: string[];
   createdAt: string;
 }
 
@@ -127,6 +128,9 @@ export interface Pledge {
   item: string;
   qty: number;
   createdAt: string;
+  /** Photo of the handover. A pledge only counts in the stocking once it has one. */
+  proofKey?: string;
+  deliveredAt?: string;
 }
 
 export interface UserGroupRef {

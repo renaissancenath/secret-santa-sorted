@@ -102,7 +102,7 @@ export function GoodDeeds({ onPosted }: { onPosted: (points: number) => void }) 
         </div>
         <div className="deed-row">
           <button type="button" className={`photo-drop small ${preview ? 'has' : ''}`} onClick={() => input.current?.click()}>
-            {preview ? <img src={preview} alt="Your photo" /> : (<><Plus size={22} /><span>{kind === 'deed' ? 'Photo proof' : 'Add a photo'}</span></>)}
+            {preview ? <img src={preview} alt="Your photo" /> : (<><Plus size={22} /><span>{kind === 'deed' ? 'Photo proof' : 'Your photo'}</span></>)}
           </button>
           <input
             ref={input}
@@ -124,10 +124,11 @@ export function GoodDeeds({ onPosted }: { onPosted: (points: number) => void }) 
             onChange={(e) => setText(e.target.value)}
             placeholder={kind === 'deed' ? 'Handed out 20 blankets near the station with my brother.' : 'First snow in Shimla with the whole family.'}
           />
-          <button className="btn" disabled={busy || !text.trim() || (kind === 'deed' && !file)} onClick={post}>
+          <button className="btn" disabled={busy || !text.trim() || !file} onClick={post}>
             {busy ? 'Posting…' : 'Post'}
           </button>
         </div>
+        <p className="hint">A real photo is needed for every post, up to 3 posts a day. Anything that looks fake can be reported, and 3 reports take it down.</p>
         {error && <p className="error">{error}</p>}
       </div>
       {!data ? (
@@ -154,13 +155,34 @@ export function GoodDeeds({ onPosted }: { onPosted: (points: number) => void }) 
                   className={`cheer ${d.cheered ? 'on' : ''}`}
                   disabled={d.cheered || d.mine}
                   onClick={async () => {
-                    const r = await api.cheerDeed(d.id, d.createdAt);
+                    const r = await api.cheerDeed(d.id, d.createdAt).catch((e) => { setError((e as Error).message); return null; });
+                    if (!r) return;
                     playChime();
                     setData((x) => x && { ...x, deeds: x.deeds.map((y) => (y.id === d.id ? { ...y, cheers: r.cheers, cheered: true } : y)) });
                   }}
                 >
                   Cheer {d.cheers > 0 && <b>{d.cheers}</b>}
                 </button>
+                {!d.mine && (
+                  <button
+                    className="report"
+                    disabled={d.reported}
+                    title="Report a fake or unkind post"
+                    onClick={async () => {
+                      try {
+                        const r = await api.reportDeed(d.id, d.createdAt);
+                        setData((x) => x && {
+                          ...x,
+                          deeds: r.hidden ? x.deeds.filter((y) => y.id !== d.id) : x.deeds.map((y) => (y.id === d.id ? { ...y, reported: true } : y)),
+                        });
+                      } catch (e) {
+                        setError((e as Error).message);
+                      }
+                    }}
+                  >
+                    {d.reported ? 'Reported' : 'Report'}
+                  </button>
+                )}
               </div>
             </li>
           ))}
