@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck": "tsc -b && tsc -p amplify/tsconfig.json --noEmit",
-    "sandbox": "ampx sandbox"
+    "sandbox": "ampx sandbox",
+    "dev:mock": "VITE_MOCK=1 vite"
   },
   "license": "MIT",
   "dependencies": {

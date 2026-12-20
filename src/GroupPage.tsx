@@ -326,7 +326,7 @@ function MemberRow({
           </span>
         ) : (
           <button className="ghost small" onClick={() => setConfirming(true)}>
-            {isMe ? 'Leave' : 'Dropped out'}
+            {isMe ? 'Leave' : 'Mark as dropped out'}
           </button>
         ))}
     </li>

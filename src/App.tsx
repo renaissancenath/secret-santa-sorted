@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Authenticator } from '@aws-amplify/ui-react';
 import Home from './Home';
 import GroupPage from './GroupPage';
@@ -39,10 +39,43 @@ function Landing() {
   );
 }
 
-export default function App() {
-  const route = useHashRoute();
+const MockBar = lazy(() => import('./dev/MockBar'));
+
+function Shell({ who, action, route }: { who: ReactNode; action: ReactNode; route: string }) {
   const groupMatch = route.match(/^\/g\/([\w-]+)/);
   const joinMatch = route.match(/^\/join\/(\w+)/);
+  return (
+    <div className="shell">
+      <header className="topbar">
+        <a href="#/" className="brand">
+          🎁 Secret Santa, <em>Sorted</em>
+        </a>
+        <div className="who">
+          {who}
+          {action}
+        </div>
+      </header>
+      <main>
+        {groupMatch ? <GroupPage key={groupMatch[1]} groupId={groupMatch[1]} /> : <Home inviteCode={joinMatch?.[1]} />}
+      </main>
+      <footer className="foot">Runs on AWS Amplify, Amazon Cognito, API Gateway, AWS Lambda and Amazon DynamoDB.</footer>
+    </div>
+  );
+}
+
+export default function App() {
+  const route = useHashRoute();
+
+  if (import.meta.env.VITE_MOCK) {
+    return (
+      <>
+        <Snow />
+        <Suspense fallback={null}>
+          <MockBar>{(who) => <Shell key={who} route={route} who={<span>Local preview</span>} action={null} />}</MockBar>
+        </Suspense>
+      </>
+    );
+  }
 
   return (
     <>
@@ -54,27 +87,15 @@ export default function App() {
           formFields={{ signUp: { preferred_username: { label: 'Your name', placeholder: 'What friends call you' } } }}
         >
           {({ signOut, user }) => (
-            <div className="shell">
-              <header className="topbar">
-                <a href="#/" className="brand">
-                  🎁 Secret Santa, <em>Sorted</em>
-                </a>
-                <div className="who">
-                  <span>{user?.signInDetails?.loginId}</span>
-                  <button className="ghost" onClick={signOut}>
-                    Sign out
-                  </button>
-                </div>
-              </header>
-              <main>
-                {groupMatch ? (
-                  <GroupPage key={groupMatch[1]} groupId={groupMatch[1]} />
-                ) : (
-                  <Home inviteCode={joinMatch?.[1]} />
-                )}
-              </main>
-              <footer className="foot">Runs on AWS Amplify, Amazon Cognito, API Gateway, AWS Lambda and Amazon DynamoDB.</footer>
-            </div>
+            <Shell
+              route={route}
+              who={<span>{user?.signInDetails?.loginId}</span>}
+              action={
+                <button className="ghost" onClick={signOut}>
+                  Sign out
+                </button>
+              }
+            />
           )}
         </Authenticator>
       </Authenticator.Provider>
