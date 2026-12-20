@@ -951,12 +951,15 @@ function buildHouse(scene: THREE.Scene) {
 
     // the back street, seen through the study window
     const BZ = -D - 10;
-    const road2 = new THREE.Mesh(new THREE.PlaneGeometry(120, 4.4), std('#2b2f3a', { roughness: 0.6, metalness: 0.1 }));
+    // It ends in a T at the front street (which runs along z at x = W + 7.5), so its
+    // snowbanks and lines stop at that street's kerb instead of crossing it.
+    const BX0 = -60, BX1 = W + 7.5 - 2.2;
+    const road2 = new THREE.Mesh(new THREE.PlaneGeometry(BX1 - BX0, 4.4), std('#2b2f3a', { roughness: 0.6, metalness: 0.1 }));
     road2.rotation.x = -Math.PI / 2;
-    road2.position.set(0, 0.005, BZ);
+    road2.position.set((BX0 + BX1) / 2, 0.004, BZ);
     scene.add(road2);
-    for (let x = -60; x < 60; x += 2.4) box(1.2, 0.01, 0.12, std('#e9e2c8'), x, 0.012, BZ);
-    for (const sd of [-1, 1]) box(120, 0.25, 0.7, snowCap, 0, 0.1, BZ + sd * 2.55);
+    for (let x = BX0 + 1; x < BX1 - 1.5; x += 2.4) box(1.2, 0.01, 0.12, std('#e9e2c8'), x, 0.012, BZ);
+    for (const sd of [-1, 1]) box(BX1 - 0.35 - BX0, 0.25, 0.7, snowCap, (BX0 + BX1 - 0.35) / 2, 0.1, BZ + sd * 2.55);
     for (let x = -16; x <= 16; x += 8) {
       const lz = BZ + 2.6;
       box(0.08, 3.2, 0.08, std('#1d2330', { metalness: 0.6, roughness: 0.4 }), x, 1.6, lz);
@@ -1152,10 +1155,12 @@ function buildHouse(scene: THREE.Scene) {
   road.position.set(ROAD_X, 0.005, 0);
   scene.add(road);
   for (let z = -30; z < 30; z += 2.4) box(0.12, 0.01, 1.2, std('#e9e2c8'), ROAD_X, 0.012, z);
-  for (const side of [-1, 1]) {
-    const bank = box(0.7, 0.25, 60, snowCap, ROAD_X + side * 2.55, 0.1, 0);
-    bank.scale.y = 1;
-  }
+  // snowbanks on both sides; the house side has a gap where the back street joins
+  const BACK_Z = -D - 10;
+  box(0.7, 0.25, 60, snowCap, ROAD_X + 2.55, 0.1, 0);
+  const gapA = BACK_Z - 2.9, gapB = BACK_Z + 2.9;
+  box(0.7, 0.25, gapA + 30, snowCap, ROAD_X - 2.55, 0.1, (gapA - 30) / 2);
+  box(0.7, 0.25, 30 - gapB, snowCap, ROAD_X - 2.55, 0.1, (gapB + 30) / 2);
   const lampPostMat = std('#1d2330', { metalness: 0.6, roughness: 0.4 });
   for (let z = -18; z <= 18; z += 9) {
     for (const side of [-1, 1]) {
@@ -1666,7 +1671,7 @@ function buildHouse(scene: THREE.Scene) {
     box(0.12, 0.16, 0.04, std('#c8102e'), x, y - r, z).rotation.y = ry;
   };
   wreathAt(2.4, 1.95, D - 0.05, Math.PI);
-  wreathAt(-0.9, 1.8, D - 0.05, Math.PI);
+  wreathAt(-0.45, 1.8, D - 0.05, Math.PI); // between the bookshelf and the photos, not behind the shelf
   const mist = new THREE.Group();
   mist.position.set(W - 0.2, 2.45, -0.4);
   scene.add(mist);
