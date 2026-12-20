@@ -8,7 +8,8 @@
  */
 import { randomInt, randomUUID } from 'node:crypto';
 import { draw, repairDropout, type Assignment } from './draw';
-import type { AssignmentItem, Group, Member, Store } from './store';
+import type { AssignmentItem, Group, Member, Store, Post } from './store';
+import { cleanAvatar, levelFor, POINTS, type AvatarLook } from './avatar';
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) {
@@ -67,6 +68,117 @@ export class SantaService {
     throw new HttpError(500, 'Could not create an invite code, try again.');
   }
 
+  /** Who this user is everywhere: their saved profile, or what they typed. */
+  private async identity(user: User, fallback?: { name?: string; city?: string }) {
+    const profile = await this.store.getProfile(user.id);
+    return {
+      userId: user.id,
+      name: profile?.name || fallback?.name || 'A friend',
+      city: profile?.city || fallback?.city || '',
+      avatar: (profile?.avatar ?? cleanAvatar({})) as AvatarLook,
+    };
+  }
+
+  private async award(user: User, delta: Parameters<Store['addStats']>[1], fallback?: { name?: string; city?: string }) {
+    await this.store.addStats(await this.identity(user, fallback), delta);
+  }
+
+  async getMe(user: User) {
+    const profile = await this.store.getProfile(user.id);
+    const stats = (await this.store.listStats()).find((s) => s.userId === user.id);
+    const points = stats?.points ?? 0;
+    return {
+      profile: profile ?? null,
+      stats: { points, exchanges: stats?.exchanges ?? 0, gifts: stats?.gifts ?? 0, pledges: stats?.pledges ?? 0, organised: stats?.organised ?? 0, level: levelFor(points) },
+    };
+  }
+
+  async saveMe(user: User, body: any) {
+    const existing = await this.store.getProfile(user.id);
+    const profile = {
+      userId: user.id,
+      name: text(body?.name ?? existing?.name, 'Your name', LIMITS.name),
+      city: text(body?.city ?? existing?.city, 'Your city', LIMITS.city),
+      avatar: cleanAvatar(body?.avatar ?? existing?.avatar),
+      createdAt: existing?.createdAt ?? this.now().toISOString(),
+    };
+    await this.store.putProfile(profile);
+    await this.store.addStats(profile, {});
+    return this.getMe(user);
+  }
+
+  async leaderboard(user: User) {
+    const all = (await this.store.listStats()).sort((a, b) => b.points - a.points || b.gifts - a.gifts);
+    const rows = all.map((s, i) => ({
+      rank: i + 1,
+      userId: s.userId,
+      name: s.name,
+      city: s.city,
+      avatar: s.avatar,
+      points: s.points,
+      exchanges: s.exchanges,
+      gifts: s.gifts,
+      pledges: s.pledges,
+      level: levelFor(s.points),
+      isMe: s.userId === user.id,
+    }));
+    return { top: rows.slice(0, 25), me: rows.find((r) => r.isMe) ?? null, players: rows.length };
+  }
+
+  /** Everything the cozy home needs in one call: profile, points, exchanges and the mailbox. */
+  async home(user: User) {
+    const me = await this.getMe(user);
+    const refs = await this.store.listUserGroups(user.id);
+    const groups = [];
+    const mail: { id: string; kind: string; groupId: string; groupName: string; text: string; at: string }[] = [];
+    for (const ref of refs) {
+      const group = await this.store.getGroup(ref.groupId);
+      if (!group) continue;
+      const member = await this.store.getMember(group.id, user.id);
+      if (!member) continue;
+      const summary = {
+        id: group.id, name: group.name, status: group.status, exchangeDate: group.exchangeDate,
+        budget: group.budget, currency: group.currency, isOrganizer: group.organizerId === user.id,
+        hasWishlist: member.wishlist.length > 0, active: member.status === 'active',
+      };
+      groups.push(summary);
+      if (member.status !== 'active') continue;
+      if (!member.wishlist.length) {
+        mail.push({ id: `${group.id}:write`, kind: 'todo', groupId: group.id, groupName: group.name, text: 'Write your letter to Santa at the desk.', at: member.joinedAt });
+      }
+      if (group.status === 'drawn') {
+        const assignments = await this.store.listAssignments(group.id);
+        const mine = assignments.find((a) => a.giver === user.id);
+        const santa = assignments.find((a) => a.receiver === user.id);
+        if (mine && !mine.openedAt) {
+          mail.push({ id: `${group.id}:match:${mine.changedAt ?? 'first'}`, kind: mine.changedAt ? 'changed' : 'match', groupId: group.id, groupName: group.name,
+            text: mine.changedAt ? 'Plans changed. A new name is waiting for you.' : 'Your Secret Santa name has arrived.', at: mine.changedAt ?? group.drawnAt ?? group.createdAt });
+        }
+        if (santa?.shippedAt) {
+          mail.push({ id: `${group.id}:incoming`, kind: 'incoming', groupId: group.id, groupName: group.name, text: 'A gift is on its way to you.', at: santa.shippedAt });
+        }
+        if (this.isRevealDay(group)) {
+          mail.push({ id: `${group.id}:reveal`, kind: 'reveal', groupId: group.id, groupName: group.name, text: 'It’s reveal day. Find out who your Santa was.', at: `${group.exchangeDate}T00:00:00.000Z` });
+        }
+      }
+    }
+    mail.sort((a, b) => b.at.localeCompare(a.at));
+    return { ...me, groups, mail };
+  }
+
+  private isRevealDay(group: Group) {
+    return group.status === 'drawn' && this.now().toISOString().slice(0, 10) >= group.exchangeDate;
+  }
+
+  async markOpened(user: User, groupId: string) {
+    const group = await this.requireGroup(groupId);
+    await this.requireMember(group, user);
+    const mine = (await this.store.listAssignments(groupId)).find((a) => a.giver === user.id);
+    if (!mine) throw new HttpError(404, 'You do not have a match in this group.');
+    if (!mine.openedAt) await this.store.putAssignments(groupId, [{ ...mine, openedAt: this.now().toISOString() }]);
+    return { ok: true };
+  }
+
   async createGroup(user: User, body: any) {
     const name = text(body?.name, 'Group name', LIMITS.group);
     const budget = Number(body?.budget);
@@ -89,7 +201,10 @@ export class SantaService {
     };
     await this.store.putGroup(group);
     await this.store.putInvite(group.inviteCode, group.id);
-    await this.addMember(group, user, body?.me ?? {});
+    const profile = await this.store.getProfile(user.id);
+    const me = { name: body?.me?.name || profile?.name, city: body?.me?.city || profile?.city };
+    await this.addMember(group, user, me);
+    await this.award(user, { points: POINTS.join + POINTS.organise, exchanges: 1, organised: 1 }, me);
     return { groupId: group.id, inviteCode: group.inviteCode };
   }
 
@@ -133,7 +248,10 @@ export class SantaService {
     if (group.status !== 'open') {
       throw new HttpError(409, 'The names have already been drawn for this group.');
     }
-    await this.addMember(group, user, body);
+    const profile = await this.store.getProfile(user.id);
+    const me = { name: body?.name || profile?.name, city: body?.city || profile?.city };
+    await this.addMember(group, user, me);
+    if (!existing) await this.award(user, { points: POINTS.join, exchanges: 1 }, me);
     return { groupId };
   }
 
@@ -158,11 +276,37 @@ export class SantaService {
           deliveryNote: receiver.deliveryNote,
           changedAt: mine.changedAt ?? null,
           shippedAt: mine.shippedAt ?? null,
+          openedAt: mine.openedAt ?? null,
+          proofKey: mine.proofKey ?? null,
         };
       }
       const santa = assignments.find((a) => a.receiver === user.id);
-      mySanta = { shippedAt: santa?.shippedAt ?? null };
+      mySanta = {
+        shippedAt: santa?.shippedAt ?? null,
+        // Only on reveal day do you learn who your Santa was.
+        name: santa && this.isRevealDay(group) ? byId.get(santa.giver)?.name ?? null : null,
+        proofKey: santa?.proofKey ?? null,
+      };
     }
+    const revealDay = this.isRevealDay(group);
+    const reveal = revealDay
+      ? (await this.store.listAssignments(groupId)).map((a) => ({ giver: byId.get(a.giver)?.name ?? '?', receiver: byId.get(a.receiver)?.name ?? '?' }))
+      : [];
+    const posts = (await this.store.listPosts(groupId))
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, 30)
+      .map((p) => ({
+        id: p.id,
+        // Senders stay secret until reveal day, unless it's your own post.
+        from: revealDay || p.giverId === user.id ? p.giverName : 'A Secret Santa',
+        fromCity: p.giverCity,
+        to: p.receiverName,
+        toCity: p.receiverCity,
+        photoKey: p.photoKey ?? null,
+        caption: p.caption,
+        createdAt: p.createdAt,
+        mine: p.giverId === user.id,
+      }));
 
     const exclusions = isOrganizer
       ? (await this.store.listExclusions(groupId)).map((e) => ({
@@ -178,6 +322,9 @@ export class SantaService {
     for (const p of pledges) totals[p.item] = (totals[p.item] ?? 0) + p.qty;
 
     return {
+      revealDay,
+      reveal,
+      posts,
       kindness: {
         cause: group.kindness?.cause ?? null,
         goal: group.kindness?.goal ?? null,
@@ -373,19 +520,45 @@ export class SantaService {
       qty,
       createdAt: this.now().toISOString(),
     });
-    return { ok: true };
+    await this.award(user, { points: POINTS.pledgeItem * qty, pledges: qty }, me);
+    return { ok: true, points: POINTS.pledgeItem * qty };
   }
 
   async markShipped(user: User, groupId: string, body: any) {
     const group = await this.requireGroup(groupId);
-    await this.requireMember(group, user);
+    const me = await this.requireMember(group, user);
     if (group.status !== 'drawn') throw new HttpError(409, 'Names have not been drawn yet.');
     const items = await this.store.listAssignments(groupId);
     const mine = items.find((a) => a.giver === user.id);
     if (!mine) throw new HttpError(404, 'You do not have a match in this group.');
-    await this.store.putAssignments(groupId, [
-      { ...mine, shippedAt: body?.shipped === false ? undefined : this.now().toISOString() },
-    ]);
-    return { ok: true };
+    if (body?.shipped === false) {
+      await this.store.putAssignments(groupId, [{ ...mine, shippedAt: undefined }]);
+      return { ok: true, points: 0 };
+    }
+    const photoKey = typeof body?.photoKey === 'string' && /^proofs\/[\w\-./]{1,180}$/.test(body.photoKey) ? body.photoKey : undefined;
+    const caption = text(body?.caption ?? '', 'Caption', 200, false);
+    const now = this.now().toISOString();
+    let points = 0;
+    if (!mine.awarded) {
+      points = POINTS.sent + (photoKey ? POINTS.photo : 0);
+      await this.award(user, { points, gifts: 1 }, me);
+    }
+    await this.store.putAssignments(groupId, [{ ...mine, shippedAt: now, proofKey: photoKey ?? mine.proofKey, awarded: true }]);
+    const receiver = await this.store.getMember(groupId, mine.receiver);
+    const post: Post = {
+      id: randomUUID(),
+      giverId: user.id,
+      giverName: me.name,
+      giverCity: me.city,
+      receiverId: mine.receiver,
+      receiverName: receiver?.name ?? 'someone',
+      receiverCity: receiver?.city ?? '',
+      photoKey,
+      caption,
+      createdAt: now,
+    };
+    await this.store.putPost(groupId, post);
+    return { ok: true, points };
   }
+
 }

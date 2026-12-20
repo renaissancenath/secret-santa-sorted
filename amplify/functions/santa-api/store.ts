@@ -8,6 +8,9 @@
  *   GROUP#<id>        ASSIGN#<giver>      who this giver buys for (only ever read by the Lambda)
  *   USER#<userId>     GROUP#<id>          "my groups" index
  *   GROUP#<id>        PLEDGE#<ts>#<id>    Kindness Stocking pledge
+ *   GROUP#<id>        POST#<ts>#<id>      Gift Wall post (gift sent, optional photo)
+ *   USER#<userId>     PROFILE             name, city, avatar
+ *   BOARD             USER#<userId>       leaderboard stats (points, exchanges, gifts, pledges)
  *   INVITE#<code>     META                invite code -> group id
  *
  * Only the Lambda role can read the table, so assignments never leave AWS except
@@ -21,6 +24,7 @@ import {
   GetCommand,
   PutCommand,
   QueryCommand,
+  UpdateCommand,
 } from '@aws-sdk/lib-dynamodb';
 
 export interface Group {
@@ -59,6 +63,47 @@ export interface AssignmentItem {
   /** Set when the match was changed by a dropout repair, so the giver sees a heads-up. */
   changedAt?: string;
   shippedAt?: string;
+  openedAt?: string;
+  proofKey?: string;
+  /** Points for sending this gift have been given (only once). */
+  awarded?: boolean;
+}
+
+export type Avatar = Record<string, string>;
+
+export interface Profile {
+  userId: string;
+  name: string;
+  city: string;
+  avatar: Avatar;
+  createdAt: string;
+}
+
+export interface Stats {
+  userId: string;
+  name: string;
+  city: string;
+  avatar: Avatar;
+  points: number;
+  exchanges: number;
+  organised: number;
+  gifts: number;
+  pledges: number;
+}
+
+export type StatDelta = Partial<Pick<Stats, 'points' | 'exchanges' | 'organised' | 'gifts' | 'pledges'>>;
+
+export interface Post {
+  id: string;
+  giverId: string;
+  giverName: string;
+  giverCity: string;
+  receiverId: string;
+  receiverName: string;
+  receiverCity: string;
+  photoKey?: string;
+  caption: string;
+  createdAt: string;
 }
 
 export interface Pledge {
@@ -94,6 +139,12 @@ export interface Store {
   putUserGroup(userId: string, ref: UserGroupRef): Promise<void>;
   listPledges(groupId: string): Promise<Pledge[]>;
   putPledge(groupId: string, pledge: Pledge): Promise<void>;
+  getProfile(userId: string): Promise<Profile | undefined>;
+  putProfile(profile: Profile): Promise<void>;
+  addStats(who: { userId: string; name: string; city: string; avatar: Avatar }, delta: StatDelta): Promise<void>;
+  listStats(): Promise<Stats[]>;
+  listPosts(groupId: string): Promise<Post[]>;
+  putPost(groupId: string, post: Post): Promise<void>;
 }
 
 const gpk = (id: string) => `GROUP#${id}`;
@@ -197,6 +248,39 @@ export class DynamoStore implements Store {
   putPledge(groupId: string, pledge: Pledge) {
     return this.put(gpk(groupId), `PLEDGE#${pledge.createdAt}#${pledge.id}`, pledge);
   }
+  getProfile(userId: string) {
+    return this.get<Profile>(`USER#${userId}`, 'PROFILE');
+  }
+  putProfile(profile: Profile) {
+    return this.put(`USER#${profile.userId}`, 'PROFILE', profile);
+  }
+  async addStats(who: { userId: string; name: string; city: string; avatar: Avatar }, delta: StatDelta) {
+    const fields = ['points', 'exchanges', 'organised', 'gifts', 'pledges'] as const;
+    const values: Record<string, unknown> = { ':n': who.name, ':c': who.city, ':a': who.avatar, ':u': who.userId };
+    const adds: string[] = [];
+    for (const f of fields) {
+      values[`:${f}`] = delta[f] ?? 0;
+      adds.push(`${f} :${f}`);
+    }
+    await this.doc.send(
+      new UpdateCommand({
+        TableName: this.table,
+        Key: { PK: 'BOARD', SK: `USER#${who.userId}` },
+        UpdateExpression: `SET #n = :n, city = :c, avatar = :a, userId = :u ADD ${adds.join(', ')}`,
+        ExpressionAttributeNames: { '#n': 'name' },
+        ExpressionAttributeValues: values,
+      }),
+    );
+  }
+  listStats() {
+    return this.query<Stats>('BOARD', 'USER#');
+  }
+  listPosts(groupId: string) {
+    return this.query<Post>(gpk(groupId), 'POST#');
+  }
+  putPost(groupId: string, post: Post) {
+    return this.put(gpk(groupId), `POST#${post.createdAt}#${post.id}`, post);
+  }
 }
 
 /** In-memory store with the same behaviour, used by the tests. */
@@ -208,6 +292,9 @@ export class MemoryStore implements Store {
   invites = new Map<string, string>();
   userGroups = new Map<string, Map<string, UserGroupRef>>();
   pledges = new Map<string, Map<string, Pledge>>();
+  profiles = new Map<string, Profile>();
+  stats = new Map<string, Stats>();
+  posts = new Map<string, Map<string, Post>>();
 
   private bucket<T>(m: Map<string, Map<string, T>>, k: string) {
     if (!m.has(k)) m.set(k, new Map());
@@ -234,4 +321,17 @@ export class MemoryStore implements Store {
   async putUserGroup(uid: string, ref: UserGroupRef) { this.bucket(this.userGroups, uid).set(ref.groupId, { ...ref }); }
   async listPledges(gid: string) { return [...this.bucket(this.pledges, gid).values()].map((p) => ({ ...p })); }
   async putPledge(gid: string, p: Pledge) { this.bucket(this.pledges, gid).set(p.id, { ...p }); }
+  async getProfile(uid: string) { return this.clone(this.profiles.get(uid)); }
+  async putProfile(p: Profile) { this.profiles.set(p.userId, this.clone(p)); }
+  async addStats(who: { userId: string; name: string; city: string; avatar: Avatar }, d: StatDelta) {
+    const cur = this.stats.get(who.userId) ?? { userId: who.userId, name: '', city: '', avatar: {}, points: 0, exchanges: 0, organised: 0, gifts: 0, pledges: 0 };
+    this.stats.set(who.userId, {
+      ...cur, name: who.name, city: who.city, avatar: { ...who.avatar },
+      points: cur.points + (d.points ?? 0), exchanges: cur.exchanges + (d.exchanges ?? 0), organised: cur.organised + (d.organised ?? 0),
+      gifts: cur.gifts + (d.gifts ?? 0), pledges: cur.pledges + (d.pledges ?? 0),
+    });
+  }
+  async listStats() { return [...this.stats.values()].map((s) => this.clone(s)); }
+  async listPosts(gid: string) { return [...this.bucket(this.posts, gid).values()].map((p) => ({ ...p })); }
+  async putPost(gid: string, p: Post) { this.bucket(this.posts, gid).set(p.id, { ...p }); }
 }

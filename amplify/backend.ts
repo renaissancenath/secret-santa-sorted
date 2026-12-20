@@ -12,6 +12,7 @@ import {
 } from 'aws-cdk-lib/aws-apigateway';
 import { auth } from './auth/resource';
 import { santaApi } from './functions/santa-api/resource';
+import { storage } from './storage/resource';
 
 /**
  * Secret Santa, Sorted on AWS:
@@ -20,9 +21,10 @@ import { santaApi } from './functions/santa-api/resource';
  *   API Gateway      -> REST API, every route behind a Cognito authorizer
  *   AWS Lambda       -> draw engine + privacy rules (santa-api)
  *   Amazon Bedrock   -> "Jingle" helper elf (Amazon Nova via the Converse API)
- *   Amazon DynamoDB  -> groups, members, wishlists, exclusions, assignments (one table)
+ *   Amazon DynamoDB  -> groups, members, wishlists, exclusions, assignments, profiles, leaderboard (one table)
+ *   Amazon S3        -> photos of sent gifts (Amplify Storage)
  */
-const backend = defineBackend({ auth, santaApi });
+const backend = defineBackend({ auth, santaApi, storage });
 
 // --- DynamoDB: one on-demand table, created in the Lambda's stack to avoid cross-stack cycles
 const fnStack = Stack.of(backend.santaApi.resources.lambda);
