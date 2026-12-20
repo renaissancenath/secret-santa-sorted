@@ -108,7 +108,7 @@ npm test
 
 ## Built with
 
-React + Vite, AWS Amplify Gen 2, AWS CDK, AWS SDK for JavaScript v3, Amplify UI, Vitest. AI tools used: Claude Code (Claude Opus 5.5) for pair-programming the draw engine, backend, UI and docs.
+React + Vite, AWS Amplify Gen 2, AWS CDK, AWS SDK for JavaScript v3, Amplify UI, Vitest.
 
 ## License
 
