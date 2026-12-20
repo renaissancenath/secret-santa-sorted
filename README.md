@@ -4,17 +4,22 @@
 
 Built for the WeMakeDevs × AWS **Winter Hacks** (December 2026), on **AWS Amplify, Amazon Cognito, Amazon API Gateway, AWS Lambda, Amazon DynamoDB, Amazon S3 and Amazon Bedrock**.
 
-It plays like a small cozy game. You stand inside a first-person 3D cottage built in three.js: walk with WASD, the arrow keys or a touch joystick, drag to look around, and press E (or tap) to use things. Step out of the front door into the snow to check the mailbox for letters and send your gift, sit down at the writing desk to edit your wishlist or run the draw, and change clothes at the wardrobe. The Christmas tree gets one present for every exchange you're in.
+It plays like a small cozy game. Tap the present to open the app, and you're standing inside your own first-person 3D cottage built with three.js. Walk with WASD, the arrow keys or a touch joystick, drag to look around, and press E (or tap) to use things. Nothing pops up over the game: every screen lives inside the world.
 
-![Inside your cottage: Christmas tree, fireplace with stockings, armchair and the writing desk under the window](docs/screenshots/home.png)
+- **The laptop on the writing desk** runs "SantaOS": start or join an exchange, write your letter to Santa, run the draw, Top Santas, the Good Deeds wall and a Sleigh Catch mini game.
+- **The mailbox is outside**, past the front door, on a snowy street with shops, street lamps and cars going by. Letters (your match, a gift on its way, reveal day) come out of it as real paper, and a bell rings when new mail arrives.
+- **Jingle, a little robot**, floats around your home. Tap it for help with anything; it answers with Amazon Bedrock.
+- **A music box** on the side table plays the Christmas music. **The wardrobe** mirror dresses your avatar. **The fireplace** holds the Kindness Stocking.
 
-| The wardrobe | A letter in the mailbox |
+![Inside your cottage: Christmas tree, fireplace with stockings, Merry Christmas bunting, the robot Jingle and the laptop on the desk](docs/screenshots/home.png)
+
+| The laptop on your desk | Outside: the mailbox and the street |
 | --- | --- |
-| ![](docs/screenshots/wardrobe.png) | ![](docs/screenshots/mail-open.png) |
-| **Top Santas on the notice board** | **Landing page (three.js)** |
-| ![](docs/screenshots/leaderboard.png) | ![](docs/screenshots/landing.png) |
-| **Jingle, the helper elf** | **Kindness Stocking** |
-| ![](docs/screenshots/jingle.png) | ![](docs/screenshots/kindness.png) |
+| ![](docs/screenshots/laptop.png) | ![](docs/screenshots/outside.png) |
+| **A letter from the mailbox** | **Top Santas on the laptop** |
+| ![](docs/screenshots/mailbox.png) | ![](docs/screenshots/leaderboard.png) |
+| **Jingle the robot helper** | **Tap the present to begin** |
+| ![](docs/screenshots/jingle.png) | ![](docs/screenshots/intro.png) |
 
 ## Who it's for
 
@@ -40,7 +45,9 @@ Riya's hostel friends scattered after college: Pune, Delhi, Bengaluru, Mumbai, K
 - **Photo proof of sending.** When you send your gift, snap or pick a photo of the parcel. It's compressed in the browser and uploaded to **Amazon S3**; your giftee sees the photo in their mailbox, still without learning who sent it.
 - **Gift wall.** Every sent gift becomes a polaroid on the exchange's wall, signed "A Secret Santa" until the exchange day.
 - **Reveal day.** On the exchange date, the mailbox delivers one more letter: who your Secret Santa was.
-- **Top Santas leaderboard and levels.** Points for joining (10), organising (15), sending a gift (25), adding photo proof (10) and kindness pledges. Climb from Snowflake to Elf, Head Elf, Reindeer Pilot and Santa.
+- **Good Deeds wall.** One wall for everyone, everywhere: post a good deed you did this Christmas with a photo as proof (blankets for a shelter, a meal for a neighbour), or a happy winter memory. Others cheer it. Photos go to Amazon S3.
+- **Sleigh Catch.** A tiny game on the laptop: catch the presents, dodge the coal.
+- **Top Santas leaderboard and levels.** Points for joining (10), organising (15), sending a gift (25), adding photo proof (10), kindness pledges, good deeds (15) and memories (5). Climb from Snowflake to Elf, Head Elf, Reindeer Pilot and Santa.
 - **Jingle, the helper elf.** A chat window on every page, including before sign-in. It explains how to use the app and suggests gift ideas that fit the budget, the giftee's city and their wishlist. It runs on **Amazon Bedrock** (Amazon Nova Lite through the Converse API) and falls back to built-in answers if Bedrock is unavailable, so help never breaks.
 - **Kindness Stocking.** Each exchange can hang a stocking for people who need warmth this winter: friends pledge blankets, sweaters, socks, hot meals, books or toys for a shelter or family in their own city, and the stocking fills up as they do.
 - **A zero budget is allowed.** Pick "Handmade" and the whole exchange is about letters, playlists, sketches and home cooking, so nobody is left out because of money.
@@ -91,7 +98,7 @@ All of it is defined in TypeScript with **Amplify Gen 2** (`amplify/`), which de
 | Business logic + draw engine | `amplify/functions/santa-api/` | AWS Lambda (Node.js 22) |
 | Jingle helper | `amplify/functions/santa-api/help.ts` | Amazon Bedrock (Amazon Nova Lite) |
 | Groups, members, wishlists, exclusions, assignments, profiles, points, gift wall | `amplify/backend.ts`, `store.ts` | Amazon DynamoDB (on-demand) |
-| Gift photo proofs | `amplify/storage/resource.ts` | Amazon S3 (signed-in users only) |
+| Gift photo proofs and good-deed photos | `amplify/storage/resource.ts` | Amazon S3 (signed-in users only) |
 | Front end build + hosting | `amplify.yml`, `src/` | AWS Amplify Hosting |
 
 DynamoDB single-table layout:
@@ -106,6 +113,7 @@ DynamoDB single-table layout:
 | `GROUP#<id>` | `POST#<time>#<id>` | gift wall polaroid (photo key, caption) |
 | `USER#<userId>` | `GROUP#<id>` | "my exchanges" list |
 | `USER#<userId>` | `PROFILE` | name, city, avatar outfit |
+| `DEEDS` | `DEED#<time>#<id>` | good deed or memory (text, photo key, cheers) |
 | `BOARD` | `USER#<userId>` | points, exchanges, gifts sent, pledges (leaderboard) |
 | `INVITE#<code>` | `META` | invite code → group |
 
@@ -134,7 +142,7 @@ npm run dev           # in a second terminal
 npm test
 ```
 
-21 tests: valid draws with couples and one-way exclusions, impossible draws with a Hall witness, splice and reroute repairs that change the fewest people, 100 randomised draw-and-drop-four runs, the full service flow including the organiser never seeing matches, Kindness Stocking pledges, Jingle's built-in answers, saved profiles and avatars, points, mailbox letters, the gift wall, reveal day and photo-key validation.
+22 tests: valid draws with couples and one-way exclusions, impossible draws with a Hall witness, splice and reroute repairs that change the fewest people, 100 randomised draw-and-drop-four runs, the full service flow including the organiser never seeing matches, Kindness Stocking pledges, Jingle's built-in answers, saved profiles and avatars, points, mailbox letters, the gift wall, reveal day and photo-key validation, and the Good Deeds wall (photo required, cheers counted once).
 
 ## Built with
 
