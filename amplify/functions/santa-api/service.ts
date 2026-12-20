@@ -230,7 +230,10 @@ export class SantaService {
     const group = await this.requireGroup(groupId);
     this.requireOrganizer(group, user);
     if (group.status !== 'open') throw new HttpError(409, 'Exclusions are locked once names are drawn.');
-    await this.store.deleteExclusion(groupId, { giver: String(body?.giver), receiver: String(body?.receiver) });
+    const giver = String(body?.giver);
+    const receiver = String(body?.receiver);
+    await this.store.deleteExclusion(groupId, { giver, receiver });
+    if (body?.mutual) await this.store.deleteExclusion(groupId, { giver: receiver, receiver: giver });
     return { ok: true };
   }
 
