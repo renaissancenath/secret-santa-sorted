@@ -135,6 +135,7 @@ export default function Room({ inviteCode }: { inviteCode?: string }) {
       <House3D
         goal={goal}
         active={panel}
+        canLeave={!(panel === 'wardrobe' && !home?.profile)}
         onPick={walkTo}
         onArrive={(spot) => {
           if (isSurface(spot)) setPanel(spot);

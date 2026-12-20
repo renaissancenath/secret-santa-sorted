@@ -1291,6 +1291,7 @@ export default function House3D({
   active,
   renderSurface,
   onLeave,
+  canLeave = true,
   onArrive,
   onPick,
   unread,
@@ -1302,6 +1303,7 @@ export default function House3D({
   active: SurfaceSpot | null;
   renderSurface: (s: SurfaceSpot) => ReactNode;
   onLeave: () => void;
+  canLeave?: boolean;
   onArrive: (s: Spot) => void;
   onPick: (s: Spot) => void;
   unread: number;
@@ -1784,7 +1786,7 @@ export default function House3D({
         </div>
       )}
       {active && surfaceEls[active] && createPortal(<div className="surface-inner">{renderSurface(active)}</div>, surfaceEls[active]!)}
-      {paused && (
+      {paused && canLeave && (
         <button className="step-back" onClick={onLeave}>
           <kbd>Esc</kbd> Step back
         </button>

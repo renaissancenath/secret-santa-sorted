@@ -799,3 +799,4 @@ body.in-house .music-btn, body.in-house .jingle-fab, body.in-house .jingle:not(.
 .intro.opened .intro-flash { animation: flash 1.2s 0.85s ease-out; }
 .intro.leaving .intro-flash { opacity: 1; transition: opacity 0.6s; }
 @keyframes flash { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
+.move-hint { margin-left: 12px; }

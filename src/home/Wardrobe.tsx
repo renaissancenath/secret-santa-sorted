@@ -88,6 +88,9 @@ export default function Wardrobe({ profile, onSaved }: { profile: Profile | null
         <button className="btn red big" disabled={busy || !name.trim() || !city.trim()} onClick={save}>
           {busy ? 'Saving…' : profile ? 'Save my look' : 'Move in'}
         </button>
+        {(!name.trim() || !city.trim()) && <span className="hint move-hint">Type your name and city to {profile ? 'save' : 'move in'}.</span>}
+        <button hidden>
+        </button>
         {error && <p className="error">{error}</p>}
       </div>
     </div>
