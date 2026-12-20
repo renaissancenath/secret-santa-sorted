@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { uploadData } from 'aws-amplify/storage';
-import { api, askJingle, type DeedPost, type HomeData } from '../api';
+import { api, askJingleWithSource, type DeedPost, type HomeData } from '../api';
 import { compress, ProofPhoto } from './Photos';
 import Avatar from './Avatar';
 import { Door, Envelope, Gift, Hat, Hearts, Plus, Snowflake, Tree } from '../ui/Icons';
@@ -97,6 +97,7 @@ function Browser({ open }: { open: (id: LaptopTab) => void }) {
   const [q, setQ] = useState('');
   const [searched, setSearched] = useState('');
   const [answer, setAnswer] = useState<string | null>(null);
+  const [fromAi, setFromAi] = useState(false);
   const [busy, setBusy] = useState(false);
   const search = async (text: string) => {
     const t = text.trim();
@@ -105,7 +106,9 @@ function Browser({ open }: { open: (id: LaptopTab) => void }) {
     setAnswer(null);
     setBusy(true);
     try {
-      setAnswer(await askJingle([{ role: 'user', text: t }]));
+      const out = await askJingleWithSource([{ role: 'user', text: t }]);
+      setFromAi(out.source === 'bedrock');
+      setAnswer(out.reply);
     } finally {
       setBusy(false);
     }
@@ -151,7 +154,7 @@ function Browser({ open }: { open: (id: LaptopTab) => void }) {
             {busy && <p className="hint">Jingle is thinking…</p>}
             {answer && (
               <article className="snowgle-answer">
-                <small>Answer from Jingle, powered by Amazon Bedrock</small>
+                <small>{fromAi ? 'Answer from Jingle, powered by Amazon Bedrock' : "Jingle's quick answer"}</small>
                 <p>{answer}</p>
               </article>
             )}

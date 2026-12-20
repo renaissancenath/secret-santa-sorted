@@ -48,3 +48,15 @@ describe('Jingle fallback answers', () => {
     expect(faqAnswer('can I donate to a shelter')).toMatch(/Kindness Stocking/);
   });
 });
+
+describe('Jingle quick answers', () => {
+  it('knows when Christmas is', () => {
+    expect(faqAnswer('christmas date?')).toMatch(/25 December/);
+  });
+  it('still gives gift ideas for Christmas gift questions', () => {
+    expect(faqAnswer('christmas gift ideas', { budget: 500, currency: 'INR' })).toMatch(/500 INR/);
+  });
+  it('explains the controls', () => {
+    expect(faqAnswer('how do I walk around?')).toMatch(/WASD/);
+  });
+});

@@ -584,7 +584,7 @@ function TreePanel({ home, onNew }: { home: HomeData; onNew: () => void }) {
 function Fireplace({ home, onChange }: { home: HomeData; onChange: () => void }) {
   const [groupId, setGroupId] = useState<string | null>(firstActive(home));
   const { view, reload } = useGroup(groupId);
-  if (!groupId) return <p className="empty-note">Join or start an exchange to hang a Kindness Stocking.</p>;
+  if (!groupId) return <p className="empty-note">Your stocking hangs once you are in an exchange. Step back, walk to the desk and use the laptop to start one or join with a code.</p>;
   return (
     <div>
       <GroupPicker home={home} value={groupId} onPick={setGroupId} />

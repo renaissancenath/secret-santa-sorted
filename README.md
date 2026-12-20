@@ -87,7 +87,7 @@ flowchart LR
 | AWS Lambda | The draw, dropout repair and privacy rules |
 | Amazon DynamoDB | Exchanges, wishlists, matches, profiles and points |
 | Amazon S3 | Gift photos and good-deed photos |
-| Amazon Bedrock | Jingle the robot helper (Amazon Nova Lite) |
+| Amazon Bedrock | Jingle the robot helper (Amazon Nova Lite), with built-in answers when Bedrock isn't available on the account |
 | Amazon Verified Permissions | Cedar policies decide who may read a letter to Santa or see the full list of matches |
 
 GitHub Actions also typechecks, tests and builds every push.
@@ -104,7 +104,7 @@ GitHub Actions also typechecks, tests and builds every push.
 npm install
 npx ampx sandbox   # your own backend
 npm run dev
-npm test           # 28 tests
+npm test           # 31 tests
 ```
 
 ## Credits

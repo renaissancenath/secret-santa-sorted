@@ -194,10 +194,14 @@ export const api = {
   deliverPledge: (id: string, pledgeId: string, photoKey: string) => call<{ ok: true; points: number }>('POST', `/groups/${id}/pledges/${pledgeId}/delivered`, { photoKey }),
 };
 
-/** Ask Jingle (Amazon Bedrock behind the public /help route). Falls back to built-in answers offline. */
-export async function askJingle(messages: { role: 'user' | 'assistant'; text: string }[], context?: HelpContext): Promise<string> {
+/** Ask Jingle (Amazon Bedrock behind the public /help route), saying where the answer came from. */
+export async function askJingleWithSource(
+  messages: { role: 'user' | 'assistant'; text: string }[],
+  context?: HelpContext,
+): Promise<{ reply: string; source: 'bedrock' | 'faq' }> {
   const last = messages[messages.length - 1]?.text ?? '';
-  if (!endpoint) return faqAnswer(last, context);
+  const offline = () => ({ reply: faqAnswer(last, context), source: 'faq' as const });
+  if (!endpoint) return offline();
   try {
     const res = await fetch(`${endpoint}/help`, {
       method: 'POST',
@@ -206,8 +210,12 @@ export async function askJingle(messages: { role: 'user' | 'assistant'; text: st
     });
     if (!res.ok) throw new Error(String(res.status));
     const data = await res.json();
-    return data.reply || faqAnswer(last, context);
+    return data.reply ? { reply: data.reply, source: data.source === 'bedrock' ? 'bedrock' : 'faq' } : offline();
   } catch {
-    return faqAnswer(last, context);
+    return offline();
   }
+}
+
+export async function askJingle(messages: { role: 'user' | 'assistant'; text: string }[], context?: HelpContext): Promise<string> {
+  return (await askJingleWithSource(messages, context)).reply;
 }
