@@ -1,20 +1,23 @@
-# Demo video script (target 2:45, hard limit 3:00)
+# Demo video script (target 2:50, hard limit 3:00)
 
 **Before recording**
-- Deploy on Amplify and have 4 accounts ready. Gmail "plus" addresses each count as a new Cognito user (for example you+arjun@gmail.com) and all land in your inbox.
-- Use one normal window as the organiser (Riya, Pune) and an incognito window per friend, or sign out and in between scenes.
-- Pre-create the exchange and have 3 friends already joined with wishlists, so the recording only shows the interesting parts. Keep one friend (Kabir) to join on camera.
-- Open these AWS console tabs: Amplify app overview, Cognito user pool → Users, Lambda → santa-api, DynamoDB → Explore items on the Santa table, API Gateway → secret-santa-sorted → Authorizers.
+- Deploy on Amplify and check Jingle answers on the live site.
+- Have accounts ready. Gmail "plus" addresses each count as a new user (you+arjun@gmail.com) and all land in your inbox. Use one normal window for the organiser (Riya) and incognito windows for friends.
+- Pre-create the exchange with 4 friends joined and wishlists written, so you only record the interesting parts. Keep one more friend to join on camera.
+- Turn the music on with the button in the bottom-left; it makes the video feel festive. Keep it quiet under your voice.
+- Open these AWS console tabs: Amplify app, Cognito user pool → Users, API Gateway → secret-santa-sorted → Authorizers, Lambda → santa-api, DynamoDB → Explore items, Bedrock → Model catalog (Amazon Nova Lite).
 
 | Time | Screen | Say |
 | --- | --- | --- |
-| 0:00–0:15 | Sign-in page with snow | "My hostel friends live in five cities now, but we still do Secret Santa every December. Over WhatsApp it breaks three ways: couples draw each other, the organiser sees every match, and when someone drops out we have to redraw. This is Secret Santa, Sorted." |
-| 0:15–0:35 | Organiser: create exchange, ₹800 budget, Dec 25, copy invite link | "I start an exchange, set an ₹800 budget and the day we open gifts, and share a six-letter code." |
-| 0:35–0:50 | Friend window: join with code, add wishlist and delivery address | "Kabir joins from Mumbai and writes a wishlist and where to send his gift. That's private. Only whoever draws him will see it." |
-| 0:50–1:15 | Organiser: add Arjun ⇄ Meera, then (optional) add too many exclusions and click Draw to show the named error, remove one, Draw | "Arjun and Meera are a couple, so they're off-limits. If I make the rules impossible, it tells me exactly who's boxed in. Fixed. Draw. Five people matched, and even I can't see who has whom." |
-| 1:15–1:40 | Meera's window: tap the present, reveal, wishlist, address, "I've sent the gift" | "Each person unwraps their own match: name, city, budget, wishlist and address." |
-| 1:40–2:05 | Organiser: mark Kabir dropped out → green banner. Switch to the affected friend → "You have a new match!" | "It's the 20th and Kabir can't make it. One click. The server finds the smallest fix: here only one person gets a new match, everyone else keeps their shopping, and nobody saw the list." |
-| 2:05–2:40 | AWS console: Amplify app (build + URL) → Cognito users → API Gateway Cognito authorizer → Lambda santa-api code → DynamoDB items showing ASSIGN# rows | "It runs on AWS. Amplify builds and hosts it straight from GitHub. Cognito signs everyone in. API Gateway checks every request against Cognito. One Lambda runs the matching: Kuhn's algorithm for the draw, and a shortest augmenting path for dropouts so the fewest people change. DynamoDB stores it all in one table, and the assignment rows are only readable by the Lambda." |
-| 2:40–2:55 | Terminal: `npm test` passing, or back to the app | "Sixteen tests cover the draw and repair, including a hundred random draws with dropouts. Secret Santa, Sorted: a fair draw, real surprises, and no drama when plans change." |
+| 0:00–0:15 | Intro curtain: "It's time." Click "Come in, with music". Scroll the landing slowly so the valley and snow come alive. | "My hostel friends now live in five cities, but we still do Secret Santa every December. Over chat it breaks three ways: couples draw each other, the organiser sees every match, and a dropout means redrawing. This is Secret Santa, Sorted." |
+| 0:15–0:30 | Landing: the five ornaments, then the postcard where one arrow moves. | "Five steps. And the tricky bit: when someone drops out, one arrow moves and nobody sees the list." |
+| 0:30–0:45 | Signed in: "Start an exchange", pick ₹500, show the Handmade option and the Kindness Stocking toggle, create, copy the invite stamp. | "Pick a budget, or zero for handmade gifts so nobody's left out. Hang a Kindness Stocking for a shelter. Share one code." |
+| 0:45–1:00 | Friend window: join with the code, write the letter to Santa and an address. | "Friends join and write a letter to Santa. Only whoever draws them can read it." |
+| 1:00–1:20 | Organiser: add Arjun ⇄ Meera, Draw. | "Arjun and Meera are a couple, so they're kept apart. Draw. Everyone matched, and even I can't see who has whom." |
+| 1:20–1:40 | Friend window: tap the present, confetti and chime, the Dear Santa letter. Click "Ask Jingle for ideas". | "Unwrap. Here's who I'm buying for, their wishlist and where to send it. Stuck on an idea? Jingle, our helper elf on Amazon Bedrock, suggests gifts within the budget." |
+| 1:40–1:55 | Organiser: "Can't make it" on Kabir, green notice. Friend window: "Plans changed. You have a new match." | "Kabir can't make it. One tap. Only one person gets a new match, and nobody saw the list." |
+| 1:55–2:05 | Kindness Stocking: pledge 2 blankets, stocking fills. | "And everyone can pledge blankets, meals or books for people in their own city." |
+| 2:05–2:45 | AWS console: Amplify app (deployed from GitHub) → Cognito users → API Gateway Cognito authorizer → Lambda santa-api code (draw.ts) → DynamoDB items with ASSIGN# and PLEDGE# rows → Bedrock Nova Lite. | "Amplify builds and hosts it from GitHub. Cognito signs everyone in, and API Gateway checks every request against it. One Lambda runs the matching: Kuhn's algorithm for the draw, and a shortest augmenting path so a dropout changes the fewest matches. DynamoDB stores it all in one table, and only the Lambda can read the assignments. Jingle runs on Amazon Bedrock with Nova Lite." |
+| 2:45–2:55 | Back to the app with snow and music. | "Secret Santa, Sorted. A fair draw, real surprises, and a little warmth for someone who needs it." |
 
-**Checks before uploading:** under 3:00, AWS console clearly visible, upload to YouTube as public or unlisted, and open the link in a signed-out browser.
+**Checks before uploading:** under 3:00, AWS console clearly visible, upload to YouTube as public or unlisted, open the link in a signed-out browser.

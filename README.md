@@ -1,12 +1,16 @@
-# 🎁 Secret Santa, Sorted
+# Secret Santa, Sorted
 
 **Run a Christmas gift exchange for friends who live in different cities.** Set a budget, let everyone keep a private wishlist, and tell each person who they drew. When someone drops out after the draw, the app repairs the matches without revealing them to anybody.
 
-Built for the WeMakeDevs × AWS **Winter Hacks** (December 2026), on **AWS Amplify, Amazon Cognito, Amazon API Gateway, AWS Lambda and Amazon DynamoDB**.
+Built for the WeMakeDevs × AWS **Winter Hacks** (December 2026), on **AWS Amplify, Amazon Cognito, Amazon API Gateway, AWS Lambda, Amazon DynamoDB and Amazon Bedrock**.
 
-| Sign in | Organiser view | Your match | After a dropout |
-| --- | --- | --- | --- |
-| ![](docs/screenshots/sign-in.png) | ![](docs/screenshots/organiser.png) | ![](docs/screenshots/reveal.png) | ![](docs/screenshots/dropout.png) |
+![The landing page: a three.js winter valley with falling snow](docs/screenshots/landing.png)
+
+| Your exchange | Unwrapping your match |
+| --- | --- |
+| ![](docs/screenshots/exchange.png) | ![](docs/screenshots/reveal.png) |
+| **Jingle, the helper elf** | **Kindness Stocking** |
+| ![](docs/screenshots/jingle.png) | ![](docs/screenshots/kindness.png) |
 
 ## Who it's for
 
@@ -24,7 +28,20 @@ Riya's hostel friends scattered after college: Pune, Delhi, Bengaluru, Mumbai, K
 - **A fair, valid draw.** Everyone gets exactly one person, never themselves and never an off-limits pair. Mutual pairs (A↔B) are avoided where possible. If the exclusions make a draw impossible, the app says exactly which people are boxed in.
 - **Unwrap to reveal.** Each person taps a present to see who they're buying for, the budget, their city, wishlist and where to send it.
 - **Late dropout, handled quietly.** The organiser (or the person leaving) marks a dropout. The server fixes the draw so **the fewest possible people get a new match**, everyone else keeps theirs, and only the affected people see "you have a new match".
-- **"I've sent the gift".** Your giftee gets a "your gift is on its way" note, without learning who sent it.
+- **"I've sent it".** Your giftee gets a "your gift is on its way" note, without learning who sent it.
+- **Jingle, the helper elf.** A chat window on every page, including before sign-in. It explains how to use the app and suggests gift ideas that fit the budget, the giftee's city and their wishlist. It runs on **Amazon Bedrock** (Amazon Nova Lite through the Converse API) and falls back to built-in answers if Bedrock is unavailable, so help never breaks.
+- **Kindness Stocking.** Each exchange can hang a stocking for people who need warmth this winter: friends pledge blankets, sweaters, socks, hot meals, books or toys for a shelter or family in their own city, and the stocking fills up as they do.
+- **A zero budget is allowed.** Pick "Handmade" and the whole exchange is about letters, playlists, sketches and home cooking, so nobody is left out because of money.
+
+## Design
+
+The look is Christmas post: a midnight sky, cream paper, cranberry ink and gold foil, because this is an exchange between cities.
+
+- An opening curtain ("It's *time*.") with a present that shakes and bursts open, then a choice to come in with music or quietly.
+- A **three.js** winter valley behind every page: snowy hills, pine trees, floating presents, ornaments and 3,000 snowflakes. On the landing page the camera glides down into the valley and the snow and presents get livelier as you scroll.
+- **Music made in the browser.** "Jingle Bells" (James Lord Pierpont, 1857, public domain) arranged for synthesised bells, sleigh bells and bass with the Web Audio API. No audio files, nothing to licence, and it never plays until you tap.
+- Friends appear as city postmarks, exchanges as gift tags, the invite code as a stamp, and your match arrives as a "Dear Santa" letter after you unwrap a present.
+- Every icon is drawn by hand in SVG for this project. Motion respects "reduce motion" settings.
 
 ## The hard part: the draw engine
 
@@ -48,6 +65,8 @@ flowchart LR
   U -->|REST + Cognito ID token| G[Amazon API Gateway<br/>Cognito authorizer]
   G --> L[AWS Lambda<br/>santa-api: draw engine + privacy rules]
   L --> D[(Amazon DynamoDB<br/>single table)]
+  U -->|POST /help, no sign-in, throttled| G
+  L -->|Converse API| B[Amazon Bedrock<br/>Amazon Nova Lite]
 ```
 
 All of it is defined in TypeScript with **Amplify Gen 2** (`amplify/`), which deploys with AWS CDK under the hood:
@@ -57,6 +76,7 @@ All of it is defined in TypeScript with **Amplify Gen 2** (`amplify/`), which de
 | Sign-in with email | `amplify/auth/resource.ts` | Amazon Cognito |
 | API, routes, authorizer, CORS | `amplify/backend.ts` | Amazon API Gateway (REST) |
 | Business logic + draw engine | `amplify/functions/santa-api/` | AWS Lambda (Node.js 22) |
+| Jingle helper | `amplify/functions/santa-api/help.ts` | Amazon Bedrock (Amazon Nova Lite) |
 | Groups, members, wishlists, exclusions, assignments | `amplify/backend.ts`, `store.ts` | Amazon DynamoDB (on-demand) |
 | Front end build + hosting | `amplify.yml`, `src/` | AWS Amplify Hosting |
 
@@ -68,6 +88,7 @@ DynamoDB single-table layout:
 | `GROUP#<id>` | `MEMBER#<userId>` | name, city, wishlist, delivery note, active/dropped |
 | `GROUP#<id>` | `EXCL#<giver>#<receiver>` | one-way exclusion |
 | `GROUP#<id>` | `ASSIGN#<giver>` | receiver, changedAt, shippedAt (Lambda-only) |
+| `GROUP#<id>` | `PLEDGE#<time>#<id>` | Kindness Stocking pledge |
 | `USER#<userId>` | `GROUP#<id>` | "my exchanges" list |
 | `INVITE#<code>` | `META` | invite code → group |
 
@@ -78,6 +99,7 @@ DynamoDB single-table layout:
 1. In the AWS console, open **AWS Amplify → Create new app → GitHub**, authorise, and pick this repository and the `main` branch.
 2. Amplify reads `amplify.yml`, deploys the backend (Cognito, API Gateway, Lambda, DynamoDB) and then builds and hosts the React app. Keep the defaults and click **Save and deploy**.
 3. Open the `*.amplifyapp.com` link, create an account with your email, and start an exchange.
+4. Optional: Jingle uses Amazon Nova Lite on Amazon Bedrock. If your account has not used Bedrock before, open the Bedrock console once and make sure Amazon Nova models are available in your region. Without it, Jingle still answers with its built-in help.
 
 Everything fits in the AWS Free Tier for a group of friends.
 
@@ -96,7 +118,7 @@ npm install
 npm run dev:mock
 ```
 
-This runs the real Lambda logic (`SantaService` and the draw engine) in the browser with an in-memory store and five pretend friends you can switch between.
+This runs the real Lambda logic (`SantaService` and the draw engine) in the browser with an in-memory store and five pretend friends you can switch between. Open `#/landing` to see the signed-out landing page.
 
 ### Tests
 
@@ -104,11 +126,18 @@ This runs the real Lambda logic (`SantaService` and the draw engine) in the brow
 npm test
 ```
 
-16 tests: valid draws with couples and one-way exclusions, impossible draws with a Hall witness, splice and reroute repairs that change the fewest people, 100 randomised draw-and-drop-four runs, and the full service flow including the organiser never seeing matches.
+18 tests: valid draws with couples and one-way exclusions, impossible draws with a Hall witness, splice and reroute repairs that change the fewest people, 100 randomised draw-and-drop-four runs, the full service flow including the organiser never seeing matches, Kindness Stocking pledges, and Jingle's built-in answers.
 
 ## Built with
 
-React + Vite, AWS Amplify Gen 2, AWS CDK, AWS SDK for JavaScript v3, Amplify UI, Vitest.
+React + Vite, three.js, the Web Audio API, AWS Amplify Gen 2, AWS CDK, AWS SDK for JavaScript v3, Amplify UI, Vitest.
+
+## Credits and licences
+
+- three.js (MIT), React (MIT), Vite (MIT), AWS Amplify libraries and AWS SDK (Apache 2.0).
+- Fonts: Fraunces and Bricolage Grotesque, both SIL Open Font License, self-hosted through Fontsource.
+- Music: "Jingle Bells" melody by James Lord Pierpont (1857), public domain. The arrangement and all sounds are synthesised in code in `src/audio/music.ts`.
+- Icons, illustrations and the 3D scene were made for this project.
 
 ## License
 
