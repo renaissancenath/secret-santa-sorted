@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import type { AvatarLook } from '../api';
 
 /** A little winter person, drawn in SVG from the wardrobe choices. */
@@ -5,19 +6,35 @@ export default function Avatar({ look, size = 120, walking = false, facing = 1 }
   const { skin, hair, hairColor, top, topColor, hat, scarf } = look;
   const dark = shade(topColor, -0.25);
   const light = shade(topColor, 0.35);
+  const uid = useId().replace(/:/g, '');
+  const ink = '#3a2418';
+  const mitten = scarf !== 'none' ? scarf : light;
   return (
     <svg width={size} height={size * (200 / 120)} viewBox="0 0 120 200" className={`avatar-svg ${walking ? 'walking' : ''}`} aria-hidden="true">
-      <g transform={facing === -1 ? 'translate(120 0) scale(-1 1)' : undefined}>
+      <defs>
+        <radialGradient id={`face${uid}`} cx="40%" cy="35%" r="75%">
+          <stop offset="0" stopColor={shade(skin, 0.18)} />
+          <stop offset="1" stopColor={shade(skin, -0.12)} />
+        </radialGradient>
+        <linearGradient id={`coat${uid}`} x1="0" x2="1">
+          <stop offset="0" stopColor={light} stopOpacity="0.35" />
+          <stop offset="0.45" stopColor={topColor} stopOpacity="0" />
+          <stop offset="1" stopColor={dark} stopOpacity="0.55" />
+        </linearGradient>
+      </defs>
+      <g transform={facing === -1 ? 'translate(120 0) scale(-1 1)' : undefined} stroke={ink} strokeWidth="1.6" strokeLinejoin="round">
         {/* shadow */}
-        <ellipse cx="60" cy="194" rx="30" ry="5" fill="rgba(0,0,0,0.18)" />
+        <ellipse cx="60" cy="194" rx="30" ry="5" fill="rgba(0,0,0,0.18)" stroke="none" />
         {/* legs + boots */}
         <g className="leg leg-l">
           <rect x="44" y="140" width="13" height="42" rx="6" fill="#2b3550" />
           <path d="M41 178h18v10a4 4 0 0 1-4 4H43a4 4 0 0 1-4-4z" fill="#5a3825" />
+          <rect x="40" y="175" width="20" height="6" rx="3" fill="#f4efe6" />
         </g>
         <g className="leg leg-r">
           <rect x="63" y="140" width="13" height="42" rx="6" fill="#2b3550" />
           <path d="M61 178h18v10a4 4 0 0 1-4 4H63a4 4 0 0 1-4-4z" fill="#5a3825" />
+          <rect x="60" y="175" width="20" height="6" rx="3" fill="#f4efe6" />
         </g>
         {/* back hair */}
         {hair === 'long' && <path d="M32 52c0-20 12-32 28-32s28 12 28 32v44c-8 4-48 4-56 0z" fill={hairColor} />}
@@ -25,6 +42,7 @@ export default function Avatar({ look, size = 120, walking = false, facing = 1 }
         {/* body */}
         <g className="body">
           <path d="M36 98c0-12 10-20 24-20s24 8 24 20v46H36z" fill={topColor} />
+          <path d="M36 98c0-12 10-20 24-20s24 8 24 20v46H36z" fill={`url(#coat${uid})`} stroke="none" />
           {top === 'sweater' && (
             <g>
               <rect x="36" y="112" width="48" height="10" fill={light} />
@@ -55,22 +73,32 @@ export default function Avatar({ look, size = 120, walking = false, facing = 1 }
         {/* arms */}
         <g className="arm arm-l">
           <rect x="24" y="88" width="13" height="44" rx="6.5" fill={topColor} />
-          <circle cx="30.5" cy="134" r="6.5" fill={skin} />
+          <rect x="23" y="124" width="15" height="5" rx="2.5" fill="#f4efe6" />
+          <path d="M24 129h13v8a6.5 6.5 0 0 1-13 0z" fill={mitten} />
         </g>
         <g className="arm arm-r">
           <rect x="83" y="88" width="13" height="44" rx="6.5" fill={topColor} />
-          <circle cx="89.5" cy="134" r="6.5" fill={skin} />
+          <rect x="82" y="124" width="15" height="5" rx="2.5" fill="#f4efe6" />
+          <path d="M83 129h13v8a6.5 6.5 0 0 1-13 0z" fill={mitten} />
         </g>
         {/* neck + head */}
-        <rect x="54" y="70" width="12" height="12" fill={skin} />
-        <circle cx="60" cy="50" r="24" fill={skin} />
-        <circle cx="51" cy="52" r="2.6" fill="#23170f" />
-        <circle cx="69" cy="52" r="2.6" fill="#23170f" />
-        <circle cx="52" cy="51" r="0.9" fill="#fff" />
-        <circle cx="70" cy="51" r="0.9" fill="#fff" />
-        <ellipse cx="45" cy="60" rx="4.5" ry="3" fill="#e8737f" opacity="0.45" />
-        <ellipse cx="75" cy="60" rx="4.5" ry="3" fill="#e8737f" opacity="0.45" />
-        <path d="M54 62q6 5 12 0" stroke="#23170f" strokeWidth="2" fill="none" strokeLinecap="round" />
+        <rect x="54" y="70" width="12" height="12" fill={shade(skin, -0.15)} />
+        <circle cx="36.5" cy="54" r="5" fill={skin} />
+        <circle cx="83.5" cy="54" r="5" fill={skin} />
+        <circle cx="60" cy="50" r="24" fill={`url(#face${uid})`} />
+        <g stroke="none">
+          <ellipse cx="51" cy="53" rx="2.7" ry="3.4" fill="#23170f" />
+          <ellipse cx="69" cy="53" rx="2.7" ry="3.4" fill="#23170f" />
+          <circle cx="52" cy="51.6" r="1.1" fill="#fff" />
+          <circle cx="70" cy="51.6" r="1.1" fill="#fff" />
+          <circle cx="50.2" cy="54.6" r="0.5" fill="#fff" />
+          <circle cx="68.2" cy="54.6" r="0.5" fill="#fff" />
+          <ellipse cx="44.5" cy="60.5" rx="4.6" ry="2.8" fill="#e8737f" opacity="0.5" />
+          <ellipse cx="75.5" cy="60.5" rx="4.6" ry="2.8" fill="#e8737f" opacity="0.5" />
+          <ellipse cx="60" cy="58" rx="2.2" ry="1.6" fill={shade(skin, -0.25)} />
+        </g>
+        <path d="M47 46.5q4-2.2 8 0M65 46.5q4-2.2 8 0" stroke={shade(hairColor, -0.1)} strokeWidth="1.6" fill="none" strokeLinecap="round" />
+        <path d="M54.5 62.5q5.5 4.5 11 0" stroke="#7a2d2d" strokeWidth="1.8" fill="#c94a55" strokeLinecap="round" />
         {/* front hair */}
         {hair === 'short' && <path d="M36 46c0-16 10-24 24-24s24 8 24 24c-6-6-14-10-24-10s-18 4-24 10z" fill={hairColor} />}
         {hair === 'bob' && <path d="M35 60c-2-24 10-36 25-36s27 12 25 36l-5-1c0-12-6-20-20-20s-20 8-20 20z" fill={hairColor} />}

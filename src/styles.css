@@ -890,3 +890,18 @@ body.in-house .garland { display: none; }
 .snowgle-hit b { color: #1a0dab; font: 600 1.15rem var(--font-body); }
 .snowgle-hit:hover b { text-decoration: underline; }
 .snowgle-hit span { color: #555; font-size: 0.92rem; }
+
+/* ---------- 3D present intro ---------- */
+.intro.intro3d { background: #070d22; display: block; }
+.intro3d .intro-stage { position: absolute; inset: 0; }
+.intro3d .intro-stage canvas { display: block; width: 100%; height: 100%; }
+.intro-hint { position: absolute; left: 0; right: 0; bottom: 9vh; text-align: center; pointer-events: none; }
+.intro-kicker { margin: 0 0 10px; font: italic 500 clamp(1rem, 2.4vw, 1.4rem) var(--font-display); color: #c9d6f0; letter-spacing: 0.2em; text-transform: uppercase; opacity: 0; animation: fadeUp 1s 0.4s forwards; }
+.intro-tap-btn { pointer-events: auto; border: 1.5px solid rgba(242, 193, 78, 0.7); background: rgba(10, 14, 30, 0.55); color: #fff4dc; font: 600 1.1rem var(--font-body); padding: 12px 26px; border-radius: 999px; cursor: pointer; backdrop-filter: blur(6px); opacity: 0; animation: fadeUp 0.8s 0.9s forwards, tapPulse 2s 1.8s ease-in-out infinite; }
+.intro-tap-btn.hot { background: rgba(179, 18, 46, 0.8); }
+.intro-titles { position: absolute; inset: 0; display: grid; place-content: center; text-align: center; pointer-events: none; text-shadow: 0 6px 40px rgba(0, 0, 0, 0.6); }
+.intro3d.opened .intro-small { animation-delay: 1s; }
+.intro-title.zoom { opacity: 0; font-size: clamp(1.8rem, 5vw, 3.4rem); animation: titleZoom 1.6s 2s cubic-bezier(.2, .9, .25, 1) forwards; }
+@keyframes titleZoom { from { opacity: 0; transform: scale(3.2); filter: blur(12px); letter-spacing: 0.3em; } to { opacity: 1; transform: scale(1); filter: blur(0); letter-spacing: 0; } }
+.intro3d.opened .intro-flash { animation: flashIn 1.2s 0.5s ease-out; }
+@keyframes flashIn { 0% { opacity: 0; } 30% { opacity: 0.85; } 100% { opacity: 0; } }
