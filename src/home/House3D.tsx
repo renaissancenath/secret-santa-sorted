@@ -1496,7 +1496,11 @@ function buildHouse(scene: THREE.Scene) {
   shelf.position.set(-1.6, 0, D - 0.22);
   shelf.rotation.y = Math.PI;
   scene.add(shelf);
-  box(1.4, 2.0, 0.36, darkWood, 0, 1.0, 0, shelf);
+  // an open case (back, sides, top, base) so the books inside can be seen
+  box(1.4, 2.0, 0.04, darkWood, 0, 1.0, -0.16, shelf);
+  for (const sx of [-0.68, 0.68]) box(0.04, 2.0, 0.36, darkWood, sx, 1.0, 0, shelf);
+  box(1.4, 0.05, 0.36, darkWood, 0, 1.975, 0, shelf);
+  box(1.4, 0.08, 0.36, darkWood, 0, 0.04, 0, shelf);
   const bookCols = ['#b3122e', '#1f5c45', '#2c4f7a', '#d9a43a', '#7a1f2b', '#f1e6d2', '#4a6b3a'];
   for (let row = 0; row < 4; row++) {
     const y = 0.22 + row * 0.47;
