@@ -11,7 +11,7 @@
     "test": "vitest run",
     "typecheck": "tsc -b && tsc -p amplify/tsconfig.json --noEmit",
     "sandbox": "ampx sandbox",
-    "dev:mock": "VITE_MOCK=1 vite"
+    "dev:mock": "vite --mode mock"
   },
   "license": "MIT",
   "dependencies": {
