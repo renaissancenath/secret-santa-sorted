@@ -647,7 +647,7 @@ label.check small { color: var(--ink-soft); font-weight: 400; }
 }
 
 /* ---------- First-person 3D home ---------- */
-.house3d { position: fixed; inset: 0; z-index: -1; background: #0b1430; }
+.house3d { position: fixed; inset: 0; z-index: -1; background: #0b1430; pointer-events: auto; }
 .house3d canvas { display: block; width: 100%; height: 100%; cursor: grab; }
 .shell.at-home { pointer-events: none; max-width: none; padding-top: 22px; }
 .shell.at-home .topbar, .shell.at-home .hud > *, .shell.at-home .dock, .shell.at-home .sheet-backdrop, .shell.at-home .error, .shell.at-home .toast { pointer-events: auto; }
@@ -692,7 +692,8 @@ label.check small { color: var(--ink-soft); font-weight: 400; }
 body.in-house .music-btn, body.in-house .jingle-fab, body.in-house .jingle:not(.embedded) { display: none !important; }
 .house-css3d { position: absolute !important; inset: 0; pointer-events: none; z-index: 1; }
 .house-css3d > div { pointer-events: none; }
-.surface { pointer-events: auto; opacity: 0; transition: opacity 0.5s ease 0.1s; overflow: hidden; border-radius: 6px; }
+/* No overflow clip here: Chrome stops hit-testing a 3D-transformed element that clips, so clicks on the screens went nowhere. */
+.surface { pointer-events: auto; opacity: 0; transition: opacity 0.5s ease 0.1s; border-radius: 6px; }
 .surface.on { opacity: 1; }
 .surface-inner { width: 100%; height: 100%; overflow-y: auto; overscroll-behavior: contain; }
 .surface-title { font: 700 2rem var(--font-display); margin: 0 0 14px; }
