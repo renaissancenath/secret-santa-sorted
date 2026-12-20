@@ -1,5 +1,8 @@
 import { fetchAuthSession } from 'aws-amplify/auth';
 import outputs from '../amplify_outputs.json';
+import { faqAnswer, type HelpContext } from '../amplify/functions/santa-api/faq';
+
+export type { HelpContext };
 
 type Outputs = { custom?: { API?: Record<string, { endpoint: string }> } };
 const endpoint = ((outputs as Outputs).custom?.API?.['secret-santa-sorted']?.endpoint ?? '').replace(/\/$/, '');
@@ -23,7 +26,17 @@ export interface MemberSummary {
   isOrganizer: boolean;
 }
 
+export type PledgeItem = 'blanket' | 'sweater' | 'socks' | 'meal' | 'books' | 'toy';
+
 export interface GroupView {
+  kindness: {
+    cause: string | null;
+    goal: number | null;
+    total: number;
+    totals: Partial<Record<PledgeItem, number>>;
+    cities: string[];
+    recent: { name: string; city: string; item: PledgeItem; qty: number; createdAt: string }[];
+  };
   group: {
     id: string;
     name: string;
@@ -73,6 +86,7 @@ export const api = {
     currency: string;
     exchangeDate: string;
     me: { name: string; city: string };
+    kindness?: { cause: string; goal: number };
   }) => call<{ groupId: string; inviteCode: string }>('POST', '/groups', body),
   join: (body: { code: string; name: string; city: string }) => call<{ groupId: string }>('POST', '/join', body),
   group: (id: string) => call<GroupView>('GET', `/groups/${id}`),
@@ -94,4 +108,24 @@ export const api = {
       { userId },
     ),
   shipped: (id: string, shipped: boolean) => call('POST', `/groups/${id}/shipped`, { shipped }),
+  setKindness: (id: string, body: { cause: string; goal: number } | null) => call('PUT', `/groups/${id}/kindness`, body ?? {}),
+  pledge: (id: string, body: { item: PledgeItem; qty: number }) => call('POST', `/groups/${id}/pledges`, body),
 };
+
+/** Ask Jingle (Amazon Bedrock behind the public /help route). Falls back to built-in answers offline. */
+export async function askJingle(messages: { role: 'user' | 'assistant'; text: string }[], context?: HelpContext): Promise<string> {
+  const last = messages[messages.length - 1]?.text ?? '';
+  if (!endpoint) return faqAnswer(last, context);
+  try {
+    const res = await fetch(`${endpoint}/help`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ messages, context }),
+    });
+    if (!res.ok) throw new Error(String(res.status));
+    const data = await res.json();
+    return data.reply || faqAnswer(last, context);
+  } catch {
+    return faqAnswer(last, context);
+  }
+}

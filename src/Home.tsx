@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { fetchUserAttributes } from 'aws-amplify/auth';
 import { api, type GroupSummary } from './api';
 import { go } from './App';
+import { Envelope, Scissors, Stocking, Tree, Arrow } from './ui/Icons';
 
 const nextChristmas = () => {
   const now = new Date();
@@ -15,6 +16,7 @@ export function daysUntil(date: string) {
 }
 
 export function money(amount: number, currency: string) {
+  if (amount === 0) return 'Handmade';
   try {
     return new Intl.NumberFormat(undefined, { style: 'currency', currency, maximumFractionDigits: 0 }).format(amount);
   } catch {
@@ -22,15 +24,18 @@ export function money(amount: number, currency: string) {
   }
 }
 
+const PRESETS = [0, 300, 500, 1000, 2000];
+
 export default function Home({ inviteCode }: { inviteCode?: string }) {
   const [groups, setGroups] = useState<GroupSummary[] | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [myName, setMyName] = useState('');
   const [myCity, setMyCity] = useState('');
-  const [mode, setMode] = useState<'join' | 'create'>(inviteCode ? 'join' : 'create');
+  const [mode, setMode] = useState<'join' | 'create' | null>(inviteCode ? 'join' : null);
   const [code, setCode] = useState(inviteCode ?? '');
-  const [form, setForm] = useState({ name: '', budget: '1000', currency: 'INR', exchangeDate: nextChristmas() });
+  const [form, setForm] = useState({ name: '', budget: 500, currency: 'INR', exchangeDate: nextChristmas() });
+  const [kind, setKind] = useState({ on: true, cause: 'Winter kits for a night shelter in our cities', goal: 25 });
 
   useEffect(() => {
     api.myGroups().then(setGroups).catch((e) => setError(e.message));
@@ -55,11 +60,9 @@ export default function Home({ inviteCode }: { inviteCode?: string }) {
     e.preventDefault();
     run(async () => {
       const { groupId } = await api.createGroup({
-        name: form.name,
-        budget: Number(form.budget),
-        currency: form.currency,
-        exchangeDate: form.exchangeDate,
+        ...form,
         me: { name: myName, city: myCity },
+        kindness: kind.on && kind.cause.trim() ? { cause: kind.cause, goal: kind.goal } : undefined,
       });
       go(`/g/${groupId}`);
     });
@@ -73,92 +76,155 @@ export default function Home({ inviteCode }: { inviteCode?: string }) {
     });
   };
 
+  const aboutMe = (
+    <div className="row">
+      <label>
+        Your name
+        <input required maxLength={60} value={myName} onChange={(e) => setMyName(e.target.value)} placeholder="Riya" />
+      </label>
+      <label>
+        Your city
+        <input required maxLength={60} value={myCity} onChange={(e) => setMyCity(e.target.value)} placeholder="Pune" />
+      </label>
+    </div>
+  );
+
   return (
     <div className="home">
-      <section className="card">
-        <h2>Your gift exchanges</h2>
-        {groups === null && !error && <p className="muted">Loading…</p>}
-        {groups?.length === 0 && <p className="muted">None yet. Start one below, or join with a code from a friend.</p>}
-        <ul className="group-list">
-          {groups?.map((g) => (
-            <li key={g.id}>
-              <a href={`#/g/${g.id}`}>
-                <strong>{g.name}</strong>
-                <span className="muted">
-                  {money(g.budget, g.currency)} · {daysUntil(g.exchangeDate) >= 0 ? `${daysUntil(g.exchangeDate)} days to go` : 'done'}
-                </span>
-                <span className={`chip ${g.status}`}>{g.status === 'drawn' ? 'Names drawn' : 'Gathering people'}</span>
-                {g.isOrganizer && <span className="chip org">Organiser</span>}
-              </a>
-            </li>
-          ))}
+      <h1 className="page-title">
+        {myName ? (
+          <>
+            Merry everything, <em>{myName}</em>
+          </>
+        ) : (
+          'Your exchanges'
+        )}
+      </h1>
+
+      {groups && groups.length > 0 && (
+        <ul className="tags">
+          {groups.map((g, i) => {
+            const d = daysUntil(g.exchangeDate);
+            return (
+              <li key={g.id} style={{ ['--tilt' as string]: `${(i % 2 ? 1 : -1) * (1 + (i % 3))}deg` }}>
+                <a href={`#/g/${g.id}`} className="tag">
+                  <span className="tag-hole" />
+                  <span className="tag-days">
+                    <b>{Math.max(d, 0)}</b>
+                    <small>{d === 1 ? 'day' : 'days'} to go</small>
+                  </span>
+                  <strong>{g.name}</strong>
+                  <span className="tag-meta">
+                    {money(g.budget, g.currency)}
+                    {g.isOrganizer ? ' · you organise' : ''}
+                  </span>
+                  <span className={`stamp ${g.status}`}>{g.status === 'drawn' ? 'Drawn' : 'Open'}</span>
+                </a>
+              </li>
+            );
+          })}
         </ul>
-      </section>
+      )}
+      {groups === null && !error && <div className="skeleton-tags" />}
 
-      <section className="card">
-        <div className="tabs" role="tablist">
-          <button role="tab" aria-selected={mode === 'create'} className={mode === 'create' ? 'on' : ''} onClick={() => setMode('create')}>
-            Start an exchange
-          </button>
-          <button role="tab" aria-selected={mode === 'join'} className={mode === 'join' ? 'on' : ''} onClick={() => setMode('join')}>
-            Join with a code
-          </button>
-        </div>
+      <div className="choices">
+        <button className={`choice ${mode === 'create' ? 'on' : ''}`} onClick={() => setMode('create')}>
+          <Tree size={44} />
+          <strong>Start an exchange</strong>
+          <span>You’ll get a code to share</span>
+        </button>
+        <button className={`choice ${mode === 'join' ? 'on' : ''}`} onClick={() => setMode('join')}>
+          <Envelope size={44} />
+          <strong>I have a code</strong>
+          <span>Six letters from a friend</span>
+        </button>
+      </div>
 
-        <form onSubmit={mode === 'create' ? create : join} className="stack">
-          <div className="row">
-            <label>
-              Your name
-              <input required maxLength={60} value={myName} onChange={(e) => setMyName(e.target.value)} placeholder="Riya" />
-            </label>
-            <label>
-              Your city
-              <input required maxLength={60} value={myCity} onChange={(e) => setMyCity(e.target.value)} placeholder="Pune" />
-            </label>
+      {mode === 'create' && (
+        <form onSubmit={create} className="paper form-card">
+          {aboutMe}
+          <label>
+            Call it something
+            <input required maxLength={80} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Hostel Wing B, five cities later" />
+          </label>
+          <div className="field">
+            <span className="label">Budget per gift</span>
+            <div className="presets">
+              {PRESETS.map((p) => (
+                <button type="button" key={p} className={form.budget === p ? 'on' : ''} onClick={() => setForm({ ...form, budget: p })}>
+                  {p === 0 ? (
+                    <>
+                      <Scissors size={16} /> Handmade
+                    </>
+                  ) : (
+                    money(p, form.currency)
+                  )}
+                </button>
+              ))}
+              <input
+                type="number"
+                min={0}
+                aria-label="Custom budget"
+                value={form.budget}
+                onChange={(e) => setForm({ ...form, budget: Math.max(0, Number(e.target.value)) })}
+              />
+              <select value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })} aria-label="Currency">
+                {['INR', 'USD', 'EUR', 'GBP', 'CAD', 'AUD', 'SGD', 'AED'].map((c) => (
+                  <option key={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+            {form.budget === 0 && <p className="hint">Everyone makes something: a letter, a playlist, a sketch, a home-cooked treat.</p>}
           </div>
+          <label>
+            We open gifts on
+            <input required type="date" value={form.exchangeDate} onChange={(e) => setForm({ ...form, exchangeDate: e.target.value })} />
+          </label>
 
-          {mode === 'create' ? (
-            <>
-              <label>
-                Exchange name
-                <input required maxLength={80} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Hostel Wing B, Class of '24" />
-              </label>
+          <div className={`kind-toggle ${kind.on ? 'on' : ''}`}>
+            <label className="check">
+              <input type="checkbox" checked={kind.on} onChange={(e) => setKind({ ...kind, on: e.target.checked })} />
+              <Stocking size={26} />
+              <span>
+                <strong>Fill a Kindness Stocking too</strong>
+                <small>Friends pledge winter essentials for people who need them</small>
+              </span>
+            </label>
+            {kind.on && (
               <div className="row">
-                <label>
-                  Budget per gift
-                  <input required type="number" min={1} value={form.budget} onChange={(e) => setForm({ ...form, budget: e.target.value })} />
+                <label className="grow">
+                  For
+                  <input maxLength={120} value={kind.cause} onChange={(e) => setKind({ ...kind, cause: e.target.value })} />
                 </label>
-                <label>
-                  Currency
-                  <select value={form.currency} onChange={(e) => setForm({ ...form, currency: e.target.value })}>
-                    {['INR', 'USD', 'EUR', 'GBP', 'CAD', 'AUD', 'SGD', 'AED'].map((c) => (
-                      <option key={c}>{c}</option>
-                    ))}
-                  </select>
-                </label>
-                <label>
-                  Gifts open on
-                  <input required type="date" value={form.exchangeDate} onChange={(e) => setForm({ ...form, exchangeDate: e.target.value })} />
+                <label className="narrow">
+                  Goal (items)
+                  <input type="number" min={1} max={10000} value={kind.goal} onChange={(e) => setKind({ ...kind, goal: Number(e.target.value) })} />
                 </label>
               </div>
-              <button className="primary" disabled={busy}>
-                {busy ? 'Creating…' : 'Create and get an invite code'}
-              </button>
-            </>
-          ) : (
-            <>
-              <label>
-                Invite code
-                <input required className="code-input" maxLength={8} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="K7QX2M" />
-              </label>
-              <button className="primary" disabled={busy}>
-                {busy ? 'Joining…' : 'Join the exchange'}
-              </button>
-            </>
-          )}
+            )}
+          </div>
+
+          <button className="btn red big" disabled={busy}>
+            {busy ? 'Wrapping it up…' : 'Create and get the code'} <Arrow size={18} />
+          </button>
           {error && <p className="error">{error}</p>}
         </form>
-      </section>
+      )}
+
+      {mode === 'join' && (
+        <form onSubmit={join} className="paper form-card">
+          <label>
+            Invite code
+            <input required className="code-input" maxLength={8} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="K7QX2M" />
+          </label>
+          {aboutMe}
+          <button className="btn red big" disabled={busy}>
+            {busy ? 'Joining…' : 'Join the exchange'} <Arrow size={18} />
+          </button>
+          {error && <p className="error">{error}</p>}
+        </form>
+      )}
+      {!mode && error && <p className="error on-dark">{error}</p>}
     </div>
   );
 }

@@ -1,6 +1,13 @@
 import { useCallback, useEffect, useState } from 'react';
-import { api, type GroupView } from './api';
+import { api, type GroupView, type PledgeItem } from './api';
 import { daysUntil, money } from './Home';
+import { playChime } from './audio/music';
+import Confetti from './ui/Confetti';
+import Postmark from './ui/Postmark';
+import { askJingleAbout, setJingleContext } from './chat/ChatWidget';
+import {
+  Back, Calendar, Check, Coin, Copy, Gift, Hat, Lock, Parcel, People, Pin, Plus, Close, Scroll, Envelope, Shuffle, Stocking, pledgeIcons,
+} from './ui/Icons';
 
 type Notice = { kind: 'ok' | 'warn' | 'error'; text: string; names?: string[] } | null;
 
@@ -24,6 +31,18 @@ export default function GroupPage({ groupId }: { groupId: string }) {
     return () => clearInterval(t);
   }, [load]);
 
+  useEffect(() => {
+    if (!view) return;
+    setJingleContext({
+      page: 'exchange',
+      budget: view.group.budget,
+      currency: view.group.currency,
+      wishlist: view.myMatch?.wishlist,
+      city: view.myMatch?.city,
+    });
+    return () => setJingleContext(undefined);
+  }, [view]);
+
   const act = async (fn: () => Promise<void>) => {
     setBusy(true);
     setNotice(null);
@@ -38,66 +57,118 @@ export default function GroupPage({ groupId }: { groupId: string }) {
   };
 
   if (!view) {
-    return <div className="card">{notice ? <p className="error">{notice.text}</p> : <p className="muted">Loading…</p>}</div>;
+    return <div className="paper">{notice ? <p className="error">{notice.text}</p> : <div className="loader"><Gift size={40} /></div>}</div>;
   }
 
   const { group, isOrganizer, me, members, myMatch, mySanta } = view;
   const active = members.filter((m) => m.status === 'active');
   const days = daysUntil(group.exchangeDate);
   const inviteLink = `${window.location.origin}${window.location.pathname}#/join/${group.inviteCode}`;
+  const cities = new Set(active.map((m) => m.city.trim().toLowerCase())).size;
+
+  const stage = me.status !== 'active' ? -1 : group.status === 'open' ? (me.wishlist.length ? 2 : 1) : myMatch?.shippedAt ? 5 : 3;
 
   return (
     <div className="group">
       <a href="#/" className="back">
-        ← All exchanges
+        <Back size={18} /> All exchanges
       </a>
-      <section className="card hero">
-        <div>
-          <h2>{group.name}</h2>
-          <p className="facts">
-            <span>💰 {money(group.budget, group.currency)} per gift</span>
-            <span>📅 {new Date(`${group.exchangeDate}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}{days >= 0 ? ` · ${days} days to go` : ''}</span>
-            <span>👥 {active.length} people in {new Set(active.map((m) => m.city.toLowerCase())).size} cities</span>
-          </p>
-        </div>
-        {group.status === 'open' ? (
-          <div className="invite">
-            <span className="muted">Invite code</span>
-            <strong className="code">{group.inviteCode}</strong>
-            <button className="ghost" onClick={() => navigator.clipboard?.writeText(inviteLink).then(() => setNotice({ kind: 'ok', text: 'Invite link copied. Send it to your friends.' }))}>
-              Copy invite link
-            </button>
+
+      <section className="postcard-hero">
+        <div className="airmail" aria-hidden="true" />
+        <div className="hero-body">
+          <div>
+            <h1 className="display small">{group.name}</h1>
+            <ul className="facts">
+              <li>
+                <Coin size={20} /> {group.budget === 0 ? 'Handmade gifts' : `${money(group.budget, group.currency)} a gift`}
+              </li>
+              <li>
+                <Calendar size={20} /> {new Date(`${group.exchangeDate}T00:00:00`).toLocaleDateString(undefined, { day: 'numeric', month: 'long' })}
+                {days >= 0 && <b className="count">{days} days</b>}
+              </li>
+              <li>
+                <People size={20} /> {active.length} friends, {cities} {cities === 1 ? 'city' : 'cities'}
+              </li>
+            </ul>
           </div>
-        ) : (
-          <span className="chip drawn big">🎲 Names drawn</span>
-        )}
+          {group.status === 'open' ? (
+            <button
+              className="stamp-code"
+              onClick={() => navigator.clipboard?.writeText(inviteLink).then(() => setNotice({ kind: 'ok', text: 'Invite link copied. Paste it in your group chat.' }))}
+              title="Copy invite link"
+            >
+              <small>Invite code</small>
+              <b>{group.inviteCode}</b>
+              <span>
+                <Copy size={14} /> Copy link
+              </span>
+            </button>
+          ) : (
+            <div className="postmark-drawn" aria-label="Names drawn">
+              <span>Names</span>
+              <b>Drawn</b>
+              <span>{group.drawnAt ? new Date(group.drawnAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }) : ''}</span>
+            </div>
+          )}
+        </div>
       </section>
+
+      {stage >= 0 && <Track stage={stage} />}
 
       {notice && (
         <div className={`notice ${notice.kind}`} role="status">
-          {notice.text}
-          {notice.names && notice.names.length > 0 && <strong> ({notice.names.join(', ')})</strong>}
+          <span>
+            {notice.text}
+            {notice.names && notice.names.length > 0 && <strong> {notice.names.join(', ')}</strong>}
+          </span>
+          <button className="icon-btn" onClick={() => setNotice(null)} aria-label="Dismiss">
+            <Close size={16} />
+          </button>
         </div>
       )}
 
       {group.status === 'drawn' && me.status === 'active' && myMatch && (
-        <RevealCard groupId={group.id} match={myMatch} budget={money(group.budget, group.currency)} onShipped={(s) => act(async () => { await api.shipped(group.id, s); })} busy={busy} />
+        <RevealCard
+          groupId={group.id}
+          match={myMatch}
+          budget={group.budget}
+          currency={group.currency}
+          busy={busy}
+          onShipped={(s) => act(async () => { await api.shipped(group.id, s); })}
+        />
       )}
       {group.status === 'drawn' && mySanta?.shippedAt && me.status === 'active' && (
-        <div className="notice ok">📦 Your Secret Santa has sent your gift. No peeking!</div>
+        <div className="notice ok">
+          <Parcel size={22} /> <span>Your Secret Santa has sent your gift. No peeking.</span>
+        </div>
       )}
-      {me.status === 'dropped' && <div className="notice warn">You have left this exchange. Your Santa has been quietly given someone else.</div>}
+      {me.status === 'dropped' && <div className="notice warn">You’ve left this exchange. Your Santa was quietly given someone else.</div>}
 
       <div className="columns">
-        {me.status === 'active' && <MyWishlist key={me.wishlist.join('|') + me.deliveryNote + me.city} groupId={group.id} me={me} onSaved={() => { setNotice({ kind: 'ok', text: 'Saved. Only your Secret Santa can see this.' }); load(); }} />}
+        {me.status === 'active' && (
+          <MyWishlist
+            key={me.wishlist.join('|') + me.deliveryNote + me.city}
+            groupId={group.id}
+            me={me}
+            zeroBudget={group.budget === 0}
+            onSaved={() => {
+              setNotice({ kind: 'ok', text: 'Saved. Only your Secret Santa can read it.' });
+              load();
+            }}
+          />
+        )}
 
-        <section className="card">
-          <h3>Who's in</h3>
-          <ul className="members">
-            {members.map((m) => (
+        <section className="paper">
+          <h2 className="card-title">
+            <People size={24} /> Who’s in
+          </h2>
+          <ul className="postmarks">
+            {members.map((m, i) => (
               <MemberRow
                 key={m.userId}
                 member={m}
+                tone={m.status === 'dropped' ? 'grey' : (['red', 'green', 'gold'] as const)[i % 3]}
                 isMe={m.userId === me.userId}
                 isOrganizerView={isOrganizer}
                 busy={busy}
@@ -122,106 +193,154 @@ export default function GroupPage({ groupId }: { groupId: string }) {
           onDraw={() =>
             act(async () => {
               const r = await api.draw(group.id);
-              if (r.ok) setNotice({ kind: 'ok', text: `Done! ${r.matched} people each have a match. Not even you can see who has whom.` });
+              if (r.ok) setNotice({ kind: 'ok', text: `Done. ${r.matched} people each have someone to surprise, and not even you know who.` });
               else setNotice({ kind: 'warn', text: r.reason, names: r.blockedNames });
             })
           }
         />
       )}
       {!isOrganizer && group.status === 'open' && (
-        <div className="notice">⏳ Waiting for the organiser to draw names. Fill in your wishlist meanwhile.</div>
+        <div className="notice waiting">
+          <Hat size={22} /> <span>Waiting for the organiser to draw names. Perfect time to write your wishlist.</span>
+        </div>
       )}
+
+      <KindnessStocking
+        view={view}
+        busy={busy}
+        onPledge={(item, qty) =>
+          act(async () => {
+            await api.pledge(group.id, { item, qty });
+            setNotice({ kind: 'ok', text: 'Thank you. Your pledge is in the stocking.' });
+          })
+        }
+        onSetup={(cause, goal) => act(async () => { await api.setKindness(group.id, { cause, goal }); })}
+      />
     </div>
   );
 }
 
+const STAGES = ['Joined', 'Wishlist', 'Draw', 'Unwrap', 'Sent'];
+function Track({ stage }: { stage: number }) {
+  return (
+    <ol className="track" aria-label="Your progress">
+      {STAGES.map((s, i) => (
+        <li key={s} className={i < stage ? 'done' : i === stage ? 'now' : ''}>
+          <span className="bauble">{i < stage ? <Check size={16} /> : i + 1}</span>
+          <span>{s}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function dropoutMessage(name: string, isMe: boolean, changed: number, strategy: string) {
-  if (strategy === 'none') return isMe ? 'You have left the exchange.' : `${name} has been removed.`;
-  const who = isMe ? 'You have left.' : `${name} has dropped out.`;
-  if (strategy === 'redraw') return `${who} The exclusions left no small fix, so names were redrawn for everyone and they've all been told.`;
-  return `${who} Fixed it: ${changed} ${changed === 1 ? 'person has' : 'people have'} a new match and everyone else keeps theirs. Nobody's match was revealed.`;
+  if (strategy === 'none') return isMe ? 'You’ve left the exchange.' : `${name} is out.`;
+  const who = isMe ? 'You’ve left.' : `${name} has dropped out.`;
+  if (strategy === 'redraw') return `${who} The pairs left no small fix, so names were redrawn and everyone has been told.`;
+  return `${who} Fixed: ${changed} ${changed === 1 ? 'person has' : 'people have'} a new match, everyone else keeps theirs, and nobody saw the list.`;
 }
 
 function RevealCard({
-  groupId,
-  match,
-  budget,
-  onShipped,
-  busy,
+  groupId, match, budget, currency, onShipped, busy,
 }: {
   groupId: string;
   match: NonNullable<GroupView['myMatch']>;
-  budget: string;
+  budget: number;
+  currency: string;
   onShipped: (shipped: boolean) => void;
   busy: boolean;
 }) {
   const key = `revealed:${groupId}:${match.name}`;
   const [open, setOpen] = useState(() => localStorage.getItem(key) === '1');
+  const [opening, setOpening] = useState(false);
+  const [burst, setBurst] = useState(0);
+
   const reveal = () => {
-    localStorage.setItem(key, '1');
-    setOpen(true);
+    setOpening(true);
+    playChime();
+    setTimeout(() => setBurst(Date.now()), 450);
+    setTimeout(() => {
+      localStorage.setItem(key, '1');
+      setOpen(true);
+    }, 900);
   };
 
-  if (!open) {
-    return (
-      <button className="card present" onClick={reveal}>
-        <span className="bow">🎁</span>
-        <strong>{match.changedAt ? 'You have a new match!' : 'Your match is ready'}</strong>
-        <span className="muted">Tap to unwrap. Make sure nobody is looking over your shoulder.</span>
-      </button>
-    );
-  }
-
   return (
-    <section className="card reveal">
-      {match.changedAt && (
-        <div className="notice warn">
-          Someone dropped out, so your match changed on {new Date(match.changedAt).toLocaleDateString()}. Here is who you're buying for now.
-        </div>
-      )}
-      <p className="eyebrow">You are Secret Santa for</p>
-      <h2 className="match-name">{match.name}</h2>
-      <p className="facts">
-        <span>📍 {match.city}</span>
-        <span>💰 Keep it around {budget}</span>
-      </p>
-      <div className="columns">
-        <div>
-          <h4>Their wishlist</h4>
+    <>
+      <Confetti fire={burst} />
+      {!open ? (
+        <button className={`present ${opening ? 'opening' : ''}`} onClick={reveal} disabled={opening}>
+          <span className="present-box" aria-hidden="true">
+            <span className="body" />
+            <span className="lid" />
+            <span className="bow" />
+          </span>
+          <strong>{match.changedAt ? 'Plans changed. You have a new match.' : 'Your match is inside'}</strong>
+          <span className="sub">Tap to unwrap. Check nobody’s looking over your shoulder.</span>
+        </button>
+      ) : (
+        <section className="letter">
+          {match.changedAt && <p className="changed">Someone dropped out, so you have a new person to surprise.</p>}
+          <p className="eyebrow">You are Secret Santa for</p>
+          <p className="dear">Dear Santa,</p>
+          <p className="letter-line">
+            I’m <span className="hand-name">{match.name}</span> and I live in <b>{match.city}</b>.
+          </p>
           {match.wishlist.length ? (
-            <ul className="wishes">
-              {match.wishlist.map((w, i) => (
-                <li key={i}>{w}</li>
-              ))}
-            </ul>
+            <>
+              <p className="letter-line">This winter I’d love…</p>
+              <ul className="wishes">
+                {match.wishlist.map((w, i) => (
+                  <li key={i}>{w}</li>
+                ))}
+              </ul>
+            </>
           ) : (
-            <p className="muted">No wishes yet. Check back later, they'll show up here.</p>
+            <p className="letter-line muted">I haven’t written my wishlist yet. Check back soon.</p>
           )}
-        </div>
-        <div>
-          <h4>Where to send it</h4>
-          <p className="note">{match.deliveryNote || <span className="muted">They haven't added delivery details yet.</span>}</p>
-        </div>
-      </div>
-      <div className="actions">
-        {match.shippedAt ? (
-          <>
-            <span className="chip drawn">📦 Marked as sent</span>
-            <button className="ghost" disabled={busy} onClick={() => onShipped(false)}>
-              Undo
+          <div className="letter-foot">
+            <div className="address">
+              <Pin size={20} />
+              <span>{match.deliveryNote || 'No address yet.'}</span>
+            </div>
+            <div className="budget-pill">
+              <Coin size={18} /> {budget === 0 ? 'Make it by hand' : `About ${money(budget, currency)}`}
+            </div>
+          </div>
+          <div className="actions">
+            <button
+              className="btn ghost"
+              onClick={() =>
+                askJingleAbout(
+                  `Gift ideas for ${match.name} in ${match.city}, budget ${budget === 0 ? 'zero (handmade)' : `${budget} ${currency}`}${match.wishlist.length ? `. Their wishlist: ${match.wishlist.join('; ')}` : ''}`,
+                )
+              }
+            >
+              <Hat size={18} /> Ask Jingle for ideas
             </button>
-          </>
-        ) : (
-          <button className="primary" disabled={busy} onClick={() => onShipped(true)}>
-            I've sent the gift
-          </button>
-        )}
-      </div>
-    </section>
+            {match.shippedAt ? (
+              <>
+                <span className="sent-stamp">
+                  <Parcel size={18} /> Sent
+                </span>
+                <button className="btn ghost small" disabled={busy} onClick={() => onShipped(false)}>
+                  Undo
+                </button>
+              </>
+            ) : (
+              <button className="btn red" disabled={busy} onClick={() => onShipped(true)}>
+                <Parcel size={18} /> I’ve sent it
+              </button>
+            )}
+          </div>
+        </section>
+      )}
+    </>
   );
 }
 
-function MyWishlist({ groupId, me, onSaved }: { groupId: string; me: GroupView['me']; onSaved: () => void }) {
+function MyWishlist({ groupId, me, zeroBudget, onSaved }: { groupId: string; me: GroupView['me']; zeroBudget: boolean; onSaved: () => void }) {
   const [wishes, setWishes] = useState<string[]>(me.wishlist.length ? me.wishlist : ['']);
   const [note, setNote] = useState(me.deliveryNote);
   const [city, setCity] = useState(me.city);
@@ -241,42 +360,49 @@ function MyWishlist({ groupId, me, onSaved }: { groupId: string; me: GroupView['
     }
   };
 
+  const ideas = zeroBudget
+    ? ['A letter about our best memory', 'A playlist for long train rides', 'Something you baked']
+    : ['Woolly socks, size M', 'A book you loved this year', 'Dark chocolate, the bitter kind'];
+
   return (
-    <section className="card">
-      <h3>My wishlist</h3>
-      <p className="muted small">🔒 Private. Only the person who draws you will see this.</p>
+    <section className="paper lined">
+      <h2 className="card-title">
+        <Scroll size={24} /> My letter to Santa
+      </h2>
+      <p className="private">
+        <Lock size={16} /> Only the person who draws you can read this
+      </p>
       <ol className="wish-edit">
         {wishes.map((w, i) => (
           <li key={i}>
-            <input
-              value={w}
-              maxLength={200}
-              placeholder={['Woolly socks, size M', 'A book you loved this year', 'Anything with dark chocolate'][i % 3]}
-              onChange={(e) => setWishes(wishes.map((x, j) => (j === i ? e.target.value : x)))}
-            />
+            <input value={w} maxLength={200} placeholder={ideas[i % 3]} onChange={(e) => setWishes(wishes.map((x, j) => (j === i ? e.target.value : x)))} aria-label={`Wish ${i + 1}`} />
             {wishes.length > 1 && (
-              <button className="icon" aria-label="Remove wish" onClick={() => setWishes(wishes.filter((_, j) => j !== i))}>
-                ✕
+              <button className="icon-btn" aria-label="Remove wish" onClick={() => setWishes(wishes.filter((_, j) => j !== i))}>
+                <Close size={16} />
               </button>
             )}
           </li>
         ))}
       </ol>
       {wishes.length < 15 && (
-        <button className="ghost" onClick={() => setWishes([...wishes, ''])}>
-          + Add a wish
+        <button className="btn ghost small" onClick={() => setWishes([...wishes, ''])}>
+          <Plus size={16} /> Another wish
         </button>
       )}
       <label>
-        My city
+        <span className="label-icon">
+          <Pin size={16} /> City
+        </span>
         <input value={city} maxLength={60} onChange={(e) => setCity(e.target.value)} />
       </label>
       <label>
-        Where should my gift go?
-        <textarea rows={3} maxLength={400} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Address, or 'hand it over at the New Year party'" />
+        <span className="label-icon">
+          <Envelope size={16} /> Send my gift to
+        </span>
+        <textarea rows={2} maxLength={400} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Address, or 'hand it over at the New Year party'" />
       </label>
-      <button className="primary" disabled={busy} onClick={save}>
-        {busy ? 'Saving…' : 'Save my wishlist'}
+      <button className="btn red" disabled={busy} onClick={save}>
+        {busy ? 'Sealing…' : 'Seal the letter'}
       </button>
       {error && <p className="error">{error}</p>}
     </section>
@@ -284,13 +410,10 @@ function MyWishlist({ groupId, me, onSaved }: { groupId: string; me: GroupView['
 }
 
 function MemberRow({
-  member,
-  isMe,
-  isOrganizerView,
-  busy,
-  onRemove,
+  member, tone, isMe, isOrganizerView, busy, onRemove,
 }: {
   member: GroupView['members'][number];
+  tone: 'red' | 'green' | 'gold' | 'grey';
   isMe: boolean;
   isOrganizerView: boolean;
   busy: boolean;
@@ -302,31 +425,38 @@ function MemberRow({
 
   return (
     <li className={dropped ? 'dropped' : ''}>
-      <span className="avatar">{member.name.slice(0, 1).toUpperCase()}</span>
+      <Postmark name={member.name} city={member.city} tone={tone} size={58} />
       <span className="who">
         <strong>
           {member.name}
-          {isMe && ' (you)'}
+          {isMe && <small> (you)</small>}
         </strong>
-        <span className="muted small">
-          {member.city}
-          {member.isOrganizer && ' · organiser'}
-          {dropped ? ' · dropped out' : member.hasWishlist ? ' · wishlist ready ✓' : ' · no wishlist yet'}
+        <span className="meta">
+          {member.isOrganizer && <span className="badge">organiser</span>}
+          {dropped ? (
+            <span className="badge grey">dropped out</span>
+          ) : member.hasWishlist ? (
+            <span className="badge green">
+              <Check size={12} /> letter sent
+            </span>
+          ) : (
+            <span className="badge faint">still writing</span>
+          )}
         </span>
       </span>
       {canAct &&
         (confirming ? (
           <span className="confirm">
-            <button className="danger" disabled={busy} onClick={() => { setConfirming(false); onRemove(); }}>
-              {isMe ? 'Yes, leave' : 'Yes, remove'}
+            <button className="btn red small" disabled={busy} onClick={() => { setConfirming(false); onRemove(); }}>
+              {isMe ? 'Yes, leave' : 'Yes, they’re out'}
             </button>
-            <button className="ghost" onClick={() => setConfirming(false)}>
-              Cancel
+            <button className="btn ghost small" onClick={() => setConfirming(false)}>
+              Keep
             </button>
           </span>
         ) : (
-          <button className="ghost small" onClick={() => setConfirming(true)}>
-            {isMe ? 'Leave' : 'Mark as dropped out'}
+          <button className="btn ghost small" onClick={() => setConfirming(true)}>
+            {isMe ? 'Leave' : 'Can’t make it'}
           </button>
         ))}
     </li>
@@ -334,11 +464,7 @@ function MemberRow({
 }
 
 function OrganiserPanel({
-  view,
-  busy,
-  onAddExclusion,
-  onRemoveExclusion,
-  onDraw,
+  view, busy, onAddExclusion, onRemoveExclusion, onDraw,
 }: {
   view: GroupView;
   busy: boolean;
@@ -351,80 +477,180 @@ function OrganiserPanel({
   const [b, setB] = useState('');
   const [mutual, setMutual] = useState(true);
 
-  // Show a two-way exclusion once.
   const shown = view.exclusions.filter(
     (e) => !(e.giver > e.receiver && view.exclusions.some((x) => x.giver === e.receiver && x.receiver === e.giver)),
   );
-  const isMutual = (e: { giver: string; receiver: string }) =>
-    view.exclusions.some((x) => x.giver === e.receiver && x.receiver === e.giver);
+  const isMutual = (e: { giver: string; receiver: string }) => view.exclusions.some((x) => x.giver === e.receiver && x.receiver === e.giver);
 
   return (
-    <section className="card organiser">
-      <h3>Organiser tools</h3>
+    <section className="paper organiser">
+      <h2 className="card-title">
+        <Hat size={24} /> Organiser’s desk
+      </h2>
       <div className="columns">
         <div>
-          <h4>Off-limits pairs</h4>
-          <p className="muted small">Couples, flatmates, or whoever drew each other last year.</p>
-          <div className="row">
+          <h3>Keep apart</h3>
+          <p className="hint">Couples, flatmates, last year’s pair.</p>
+          <div className="pair-picker">
             <select value={a} onChange={(e) => setA(e.target.value)} aria-label="First person">
-              <option value="">Someone…</option>
+              <option value="">Someone</option>
               {active.map((m) => (
                 <option key={m.userId} value={m.userId}>
                   {m.name}
                 </option>
               ))}
             </select>
-            <span className="between">{mutual ? '⇄' : '→'}</span>
+            <button type="button" className="dir" onClick={() => setMutual(!mutual)} title="Change direction" aria-label={mutual ? 'Both ways' : 'One way'}>
+              {mutual ? '⇄' : '→'}
+            </button>
             <select value={b} onChange={(e) => setB(e.target.value)} aria-label="Second person">
-              <option value="">…and someone</option>
+              <option value="">someone else</option>
               {active.filter((m) => m.userId !== a).map((m) => (
                 <option key={m.userId} value={m.userId}>
                   {m.name}
                 </option>
               ))}
             </select>
+            <button
+              className="btn ghost small"
+              disabled={busy || !a || !b || a === b}
+              onClick={() => {
+                onAddExclusion(a, b, mutual);
+                setA('');
+                setB('');
+              }}
+            >
+              <Plus size={16} /> Add
+            </button>
           </div>
-          <label className="check">
-            <input type="checkbox" checked={mutual} onChange={(e) => setMutual(e.target.checked)} /> Both ways
-          </label>
-          <button
-            className="ghost"
-            disabled={busy || !a || !b || a === b}
-            onClick={() => {
-              onAddExclusion(a, b, mutual);
-              setA('');
-              setB('');
-            }}
-          >
-            Add pair
-          </button>
-          <ul className="exclusions">
+          <p className="hint">{mutual ? 'Neither draws the other.' : 'Only the first can’t draw the second.'} Tap the arrow to switch.</p>
+          <ul className="pairs">
             {shown.map((e) => (
               <li key={`${e.giver}-${e.receiver}`}>
-                {e.giverName} {isMutual(e) ? '⇄' : '→'} {e.receiverName}
-                <button
-                  className="icon"
-                  aria-label="Remove pair"
-                  disabled={busy}
-                  onClick={() => onRemoveExclusion(e.giver, e.receiver, isMutual(e))}
-                >
-                  ✕
+                <span>{e.giverName}</span>
+                <span className="dir-label">{isMutual(e) ? '⇄' : '→'}</span>
+                <span>{e.receiverName}</span>
+                <button className="icon-btn" aria-label="Remove pair" disabled={busy} onClick={() => onRemoveExclusion(e.giver, e.receiver, isMutual(e))}>
+                  <Close size={14} />
                 </button>
               </li>
             ))}
           </ul>
         </div>
         <div className="draw-box">
-          <h4>Draw names</h4>
-          <p className="muted small">
-            Everyone gets one person to buy for, never themselves and never an off-limits pair. You won't see the result
-            either. After the draw nobody new can join.
-          </p>
-          <button className="primary big" disabled={busy || active.length < 3} onClick={onDraw}>
-            🎲 Draw names for {active.length} people
+          <div className="hat-art" aria-hidden="true">
+            <Hat size={64} />
+          </div>
+          <button className="btn red big" disabled={busy || active.length < 3} onClick={onDraw}>
+            <Shuffle size={20} /> Draw names for {active.length}
           </button>
-          {active.length < 3 && <p className="muted small">You need at least 3 people.</p>}
+          <p className="hint">{active.length < 3 ? 'You need at least three people.' : 'You won’t see the result either. Joining closes after the draw.'}</p>
         </div>
+      </div>
+    </section>
+  );
+}
+
+const ITEMS: { id: PledgeItem; label: string }[] = [
+  { id: 'blanket', label: 'Blanket' },
+  { id: 'sweater', label: 'Sweater' },
+  { id: 'socks', label: 'Warm socks' },
+  { id: 'meal', label: 'Hot meal' },
+  { id: 'books', label: 'Books' },
+  { id: 'toy', label: 'Toy' },
+];
+
+function KindnessStocking({
+  view, busy, onPledge, onSetup,
+}: {
+  view: GroupView;
+  busy: boolean;
+  onPledge: (item: PledgeItem, qty: number) => void;
+  onSetup: (cause: string, goal: number) => void;
+}) {
+  const k = view.kindness;
+  const [cause, setCause] = useState('Winter kits for a night shelter in our cities');
+  const [goal, setGoal] = useState(25);
+  const [qty, setQty] = useState(1);
+
+  if (!k.cause) {
+    if (!view.isOrganizer) return null;
+    return (
+      <section className="paper kindness setup">
+        <Stocking size={44} />
+        <div className="kindness-body">
+          <h2 className="card-title">Hang a Kindness Stocking</h2>
+          <p className="hint">Friends pledge winter essentials for people in their own city who need them.</p>
+          <div className="row">
+            <input value={cause} maxLength={120} onChange={(e) => setCause(e.target.value)} aria-label="Who it's for" />
+            <input type="number" min={1} value={goal} onChange={(e) => setGoal(Number(e.target.value))} aria-label="Goal" className="narrow" />
+            <button className="btn red" disabled={busy || !cause.trim()} onClick={() => onSetup(cause, goal)}>
+              Hang it up
+            </button>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const pct = Math.min(100, Math.round((k.total / (k.goal || 1)) * 100));
+  const level = 150 - (pct / 100) * 122;
+  return (
+    <section className="paper kindness">
+      <div className="stocking-art" aria-label={`${k.total} of ${k.goal} things pledged`}>
+        <svg viewBox="0 0 120 170">
+          <defs>
+            <clipPath id="sock">
+              <path d="M30 28h52v70l-38 34a20 20 0 0 1-28-28l14-12z" />
+            </clipPath>
+          </defs>
+          <path d="M30 28h52v70l-38 34a20 20 0 0 1-28-28l14-12z" fill="#f7f1e3" stroke="#b3122e" strokeWidth="3" />
+          <g clipPath="url(#sock)">
+            <rect x="0" y={level} width="120" height="160" fill="#b3122e" className="fill" />
+            <path d={`M-30 ${level} q15 -6 30 0 t30 0 t30 0 t30 0 t30 0 v6 h-150z`} fill="#d62f4b" className="wave" />
+          </g>
+          <rect x="24" y="10" width="64" height="22" rx="6" fill="#fff" stroke="#b3122e" strokeWidth="3" />
+        </svg>
+        <b>{pct}%</b>
+      </div>
+      <div className="kindness-body">
+        <h2 className="card-title">
+          <Stocking size={24} /> Kindness Stocking
+        </h2>
+        <p className="cause">{k.cause}</p>
+        <p className="tally">
+          <b>{k.total}</b> of {k.goal} things pledged{k.cities.length ? ` from ${k.cities.join(', ')}` : ''}
+        </p>
+        {view.me.status === 'active' && (
+          <>
+            <div className="pledge-grid">
+              {ITEMS.map((it) => {
+                const I = pledgeIcons[it.id];
+                return (
+                  <button key={it.id} className="pledge" disabled={busy} onClick={() => onPledge(it.id, qty)}>
+                    <I size={30} />
+                    <span>{it.label}</span>
+                    {k.totals[it.id] ? <b>{k.totals[it.id]}</b> : null}
+                  </button>
+                );
+              })}
+            </div>
+            <label className="qty">
+              How many?
+              <input type="number" min={1} max={50} value={qty} onChange={(e) => setQty(Math.max(1, Math.min(50, Number(e.target.value))))} />
+            </label>
+          </>
+        )}
+        {k.recent.length > 0 && (
+          <ul className="recent">
+            {k.recent.slice(0, 5).map((r, i) => (
+              <li key={i}>
+                <b>{r.name}</b> in {r.city} pledged {r.qty} × {ITEMS.find((x) => x.id === r.item)?.label.toLowerCase()}
+              </li>
+            ))}
+          </ul>
+        )}
+        <p className="hint">Hand your pledge to a shelter, community fridge or donation drive near you before exchange day.</p>
       </div>
     </section>
   );

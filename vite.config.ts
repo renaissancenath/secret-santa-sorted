@@ -13,7 +13,7 @@ const mockApi = (): Plugin => ({
   enforce: 'pre',
   resolveId(source, importer) {
     if (!importer || importer.includes('/src/dev/')) return null;
-    if (source === './api' && importer.includes('/src/')) return path.resolve('src/dev/mock-api.ts');
+    if (/^\.\.?\/(\.\.\/)*api$/.test(source) && importer.includes('/src/')) return path.resolve('src/dev/mock-api.ts');
     if (source === 'node:crypto') return path.resolve('src/dev/crypto-shim.ts');
     return null;
   },
