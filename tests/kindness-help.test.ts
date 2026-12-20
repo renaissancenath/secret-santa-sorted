@@ -2,10 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { SantaService } from '../amplify/functions/santa-api/service';
 import { MemoryStore } from '../amplify/functions/santa-api/store';
 import { faqAnswer } from '../amplify/functions/santa-api/help';
+import { localCedar } from './helpers/cedar';
 
 describe('Kindness Stocking', () => {
   it('counts a pledge only once it is delivered with a photo', async () => {
-    const svc = new SantaService(new MemoryStore());
+    const svc = new SantaService(new MemoryStore(), undefined, localCedar);
     const org = { id: 'org' };
     const { groupId, inviteCode } = await svc.createGroup(org, {
       name: 'Zero rupee exchange',

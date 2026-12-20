@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { SantaService } from '../amplify/functions/santa-api/service';
 import { MemoryStore } from '../amplify/functions/santa-api/store';
+import { localCedar } from './helpers/cedar';
 
 function setup(today = '2026-12-20') {
   const clock = { now: new Date(`${today}T10:00:00Z`) };
-  const svc = new SantaService(new MemoryStore(), () => clock.now);
+  const svc = new SantaService(new MemoryStore(), () => clock.now, localCedar);
   return { svc, clock };
 }
 

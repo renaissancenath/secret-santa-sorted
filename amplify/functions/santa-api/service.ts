@@ -10,6 +10,7 @@ import { randomInt, randomUUID } from 'node:crypto';
 import { draw, repairDropout, type Assignment } from './draw';
 import type { AssignmentItem, Deed, Group, Member, Store, Post } from './store';
 import { cleanAvatar, levelFor, POINTS, type AvatarLook } from './avatar';
+import type { Authorizer } from './policies';
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) {
@@ -42,7 +43,12 @@ function text(value: unknown, field: string, max: number, required = true): stri
 }
 
 export class SantaService {
-  constructor(private store: Store, private now: () => Date = () => new Date()) {}
+  constructor(
+    private store: Store,
+    private now: () => Date = () => new Date(),
+    /** Cedar policies (Amazon Verified Permissions in production). Without one, private data stays hidden. */
+    private authz?: Authorizer,
+  ) {}
 
   private async requireGroup(groupId: string) {
     const group = await this.store.getGroup(groupId);
@@ -269,11 +275,17 @@ export class SantaService {
       const mine = assignments.find((a) => a.giver === user.id);
       const receiver = mine && byId.get(mine.receiver);
       if (mine && receiver) {
+        // The letter and address go out only if the Cedar policies say this caller drew them.
+        const mayRead = (await this.authz?.canReadWishlist({
+          caller: user.id, owner: receiver.userId, santa: mine.giver, groupId,
+          drawn: true, callerActive: me.status === 'active',
+        })) ?? false;
         myMatch = {
           name: receiver.name,
           city: receiver.city,
-          wishlist: receiver.wishlist,
-          deliveryNote: receiver.deliveryNote,
+          wishlist: mayRead ? receiver.wishlist : [],
+          deliveryNote: mayRead ? receiver.deliveryNote : '',
+          letterHidden: !mayRead,
           changedAt: mine.changedAt ?? null,
           shippedAt: mine.shippedAt ?? null,
           openedAt: mine.openedAt ?? null,
@@ -289,7 +301,8 @@ export class SantaService {
       };
     }
     const revealDay = this.isRevealDay(group);
-    const reveal = revealDay
+    const showAll = revealDay && ((await this.authz?.canViewAllMatches({ caller: user.id, groupId, isMember: true, revealDay })) ?? false);
+    const reveal = showAll
       ? (await this.store.listAssignments(groupId)).map((a) => ({ giver: byId.get(a.giver)?.name ?? '?', receiver: byId.get(a.receiver)?.name ?? '?' }))
       : [];
     const posts = (await this.store.listPosts(groupId))

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SantaService, HttpError } from '../amplify/functions/santa-api/service';
 import { MemoryStore } from '../amplify/functions/santa-api/store';
+import { localCedar } from './helpers/cedar';
 
 const people = {
   org: { id: 'u-org' },
@@ -12,7 +13,7 @@ const people = {
 
 async function setup() {
   const store = new MemoryStore();
-  const svc = new SantaService(store);
+  const svc = new SantaService(store, undefined, localCedar);
   const { groupId, inviteCode } = await svc.createGroup(people.org, {
     name: 'Hostel Wing B',
     budget: 800,

@@ -302,6 +302,8 @@ export function RevealCard({
                 ))}
               </ul>
             </>
+          ) : match.letterHidden ? (
+            <p className="letter-line muted">This letter is sealed right now. Try again in a minute.</p>
           ) : (
             <p className="letter-line muted">I haven’t written my wishlist yet. Check back soon.</p>
           )}

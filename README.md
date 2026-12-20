@@ -61,6 +61,10 @@ A Secret Santa draw is a perfect matching in a graph of givers and receivers. We
 
 Code: [`draw.ts`](amplify/functions/santa-api/draw.ts). Tests: [`tests/`](tests).
 
+## Privacy rules in Cedar
+
+Who can read a wishlist isn't a scattered set of `if` statements. It's four short [Cedar](https://www.cedarpolicy.com) policies in [`policies.ts`](amplify/functions/santa-api/policies.ts), deployed to Amazon Verified Permissions. You can read your own letter, your Secret Santa can read it after the draw, someone who dropped out can't read anyone's, and the full list of who drew whom opens on exchange day. There is no rule for the organiser, so running the draw gives you no peek. The Lambda asks Verified Permissions before it hands out a letter, and treats any error as a no. The tests run the same policy text through the Cedar engine locally.
+
 ## How it runs on AWS
 
 ```mermaid
@@ -71,6 +75,7 @@ flowchart LR
   G --> L[AWS Lambda<br/>draw engine]
   L --> D[(Amazon DynamoDB)]
   L --> B[Amazon Bedrock<br/>Jingle]
+  L --> V[Amazon Verified Permissions<br/>Cedar policies]
   U --> S[(Amazon S3<br/>gift photos)]
 ```
 
@@ -83,6 +88,7 @@ flowchart LR
 | Amazon DynamoDB | Exchanges, wishlists, matches, profiles and points |
 | Amazon S3 | Gift photos and good-deed photos |
 | Amazon Bedrock | Jingle the robot helper (Amazon Nova Lite) |
+| Amazon Verified Permissions | Cedar policies decide who may read a letter to Santa or see the full list of matches |
 
 GitHub Actions also typechecks, tests and builds every push.
 
@@ -98,7 +104,7 @@ GitHub Actions also typechecks, tests and builds every push.
 npm install
 npx ampx sandbox   # your own backend
 npm run dev
-npm test           # 22 tests
+npm test           # 28 tests
 ```
 
 ## Credits

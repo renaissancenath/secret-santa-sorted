@@ -124,6 +124,7 @@ export interface GroupView {
     city: string;
     wishlist: string[];
     deliveryNote: string;
+    letterHidden?: boolean;
     changedAt: string | null;
     shippedAt: string | null;
     openedAt: string | null;

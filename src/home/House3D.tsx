@@ -2033,6 +2033,14 @@ export default function House3D({
     cssRenderer.domElement.className = 'house-css3d';
     el.appendChild(cssRenderer.domElement);
     const cssScene = new THREE.Scene();
+    const CSS_K = 1000;
+    const cssCamera = new THREE.PerspectiveCamera();
+    const renderCss = () => {
+      cssCamera.copy(camera);
+      cssCamera.position.multiplyScalar(CSS_K);
+      cssCamera.updateMatrixWorld();
+      cssRenderer.render(cssScene, cssCamera);
+    };
     const els: Partial<Record<SurfaceSpot, HTMLDivElement>> = {};
     const objs: Partial<Record<SurfaceSpot, CSS3DObject>> = {};
     (Object.keys(SURFACES) as SurfaceSpot[]).forEach((k) => {
@@ -2043,9 +2051,12 @@ export default function House3D({
       div.style.height = `${Math.round((sf.px * sf.h) / sf.w)}px`;
       div.style.display = 'none';
       const obj = new CSS3DObject(div);
-      obj.position.copy(sf.center).addScaledVector(sf.normal, 0.006);
-      obj.lookAt(sf.center.clone().addScaledVector(sf.normal, 2));
-      obj.scale.setScalar(sf.w / sf.px);
+      // The CSS world runs at CSS_K times the WebGL scale. At 1:1 each screen is
+      // shrunk to a thousandth and blown back up by the perspective, and Chrome
+      // paints focused text boxes at that scale as solid black.
+      obj.position.copy(sf.center).addScaledVector(sf.normal, 0.006).multiplyScalar(CSS_K);
+      obj.lookAt(sf.center.clone().addScaledVector(sf.normal, 2).multiplyScalar(CSS_K));
+      obj.scale.setScalar((sf.w / sf.px) * CSS_K);
       obj.visible = false;
       cssScene.add(obj);
       els[k] = div;
@@ -2143,7 +2154,7 @@ export default function House3D({
             els[k]!.style.display = 'none';
           }
         });
-        cssRenderer.render(cssScene, camera);
+        renderCss();
         if (sp && els[sp]) {
           requestAnimationFrame(() => {
             if (activeSurface === sp) els[sp]?.classList.add('on');
@@ -2432,7 +2443,7 @@ export default function House3D({
       }
       camera.lookAt(pos.clone().add(dirOf(yaw, pitch)));
       composer.render();
-      if (activeSurface) cssRenderer.render(cssScene, camera);
+      if (activeSurface) renderCss();
 
       const r = cvs.getBoundingClientRect();
       (Object.keys(ANCHORS) as Spot[]).forEach((s) => {

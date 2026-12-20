@@ -7,8 +7,13 @@ import type { APIGatewayProxyEvent, APIGatewayProxyResult } from 'aws-lambda';
 import { HttpError, SantaService, type User } from './service';
 import { DynamoStore } from './store';
 import { answerHelp } from './help';
+import { VerifiedPermissionsAuthorizer } from './authz';
 
-const service = new SantaService(new DynamoStore(process.env.SANTA_TABLE_NAME!));
+const service = new SantaService(
+  new DynamoStore(process.env.SANTA_TABLE_NAME!),
+  undefined,
+  new VerifiedPermissionsAuthorizer(process.env.SANTA_POLICY_STORE_ID!),
+);
 
 const headers = {
   'Content-Type': 'application/json',

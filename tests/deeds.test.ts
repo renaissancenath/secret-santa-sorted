@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { SantaService } from '../amplify/functions/santa-api/service';
 import { MemoryStore } from '../amplify/functions/santa-api/store';
+import { localCedar } from './helpers/cedar';
 
 describe('good deeds wall', () => {
   it('needs a photo for a deed, awards points, and counts cheers once per person', async () => {
-    const svc = new SantaService(new MemoryStore(), () => new Date('2026-12-20T10:00:00Z'));
+    const svc = new SantaService(new MemoryStore(), () => new Date('2026-12-20T10:00:00Z'), localCedar);
     const a = { id: 'a' };
     const b = { id: 'b' };
     await svc.saveMe(a, { name: 'Asha', city: 'Pune' });
