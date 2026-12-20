@@ -1,0 +1,131 @@
+import { describe, expect, it } from 'vitest';
+import { SantaService } from '../amplify/functions/santa-api/service';
+import { MemoryStore } from '../amplify/functions/santa-api/store';
+import { jingleReply } from '../amplify/functions/santa-api/faq';
+import { localCedar } from './helpers/cedar';
+
+const a = { id: 'a' }, b = { id: 'b' }, c = { id: 'c' }, d = { id: 'd' };
+
+async function wall() {
+  const svc = new SantaService(new MemoryStore(), undefined, localCedar);
+  for (const [u, name] of [[a, 'Ana'], [b, 'Ben'], [c, 'Cal'], [d, 'Dee']] as const) await svc.saveMe(u, { name, city: 'Pune' });
+  await svc.postDeed(a, { kind: 'deed', text: 'Blankets at the station', photoKey: 'deeds/a/1.jpg' });
+  const post = (await svc.listDeeds(b)).deeds[0];
+  return { svc, post };
+}
+
+describe('likes, comments, reports and delete on good deeds', () => {
+  it('likes and unlikes', async () => {
+    const { svc, post } = await wall();
+    await svc.deedAct(b, { id: post.id, createdAt: post.createdAt, action: 'cheer', on: true });
+    await svc.deedAct(b, { id: post.id, createdAt: post.createdAt, action: 'cheer', on: true });
+    expect((await svc.listDeeds(b)).deeds[0]).toMatchObject({ cheers: 1, cheered: true });
+    await svc.deedAct(b, { id: post.id, createdAt: post.createdAt, action: 'cheer', on: false });
+    expect((await svc.listDeeds(b)).deeds[0]).toMatchObject({ cheers: 0, cheered: false });
+  });
+
+  it('comments, and lets the writer or the post owner delete a comment', async () => {
+    const { svc, post } = await wall();
+    const k = { id: post.id, createdAt: post.createdAt };
+    await svc.deedAct(b, { ...k, action: 'comment', text: 'So kind!' });
+    await svc.deedAct(c, { ...k, action: 'comment', text: 'Well done' });
+    let comments = (await svc.listDeeds(c)).deeds[0].comments;
+    expect(comments.map((x) => x.text)).toEqual(['So kind!', 'Well done']);
+    expect(comments[0]).toMatchObject({ name: 'Ben', mine: false, canDelete: false });
+    await expect(svc.deedAct(c, { ...k, action: 'deleteComment', commentId: comments[0].id })).rejects.toThrow(/own comments/);
+    await svc.deedAct(c, { ...k, action: 'deleteComment', commentId: comments[1].id });
+    await svc.deedAct(a, { ...k, action: 'deleteComment', commentId: comments[0].id });
+    comments = (await svc.listDeeds(c)).deeds[0].comments;
+    expect(comments).toHaveLength(0);
+  });
+
+  it('hides a post after three reports and never lets you report your own', async () => {
+    const { svc, post } = await wall();
+    const k = { id: post.id, createdAt: post.createdAt };
+    await expect(svc.deedAct(a, { ...k, action: 'report' })).rejects.toThrow(/own post/);
+    for (const u of [b, c, d]) await svc.deedAct(u, { ...k, action: 'report' });
+    expect((await svc.listDeeds(a)).deeds).toHaveLength(0);
+  });
+
+  it('only the owner can delete, and the points go with the post', async () => {
+    const { svc, post } = await wall();
+    const k = { id: post.id, createdAt: post.createdAt };
+    const before = (await svc.getMe(a)).stats.points;
+    await expect(svc.deedAct(b, { ...k, action: 'delete' })).rejects.toThrow(/own posts/);
+    await svc.deedAct(a, { ...k, action: 'delete' });
+    expect((await svc.listDeeds(a)).deeds).toHaveLength(0);
+    expect((await svc.getMe(a)).stats.points).toBe(before - 15);
+  });
+});
+
+describe('Kindness Stocking both ways round', () => {
+  it('shows thank-you notes to the writer and the person thanked, with likes, comments and delete', async () => {
+    const svc = new SantaService(new MemoryStore(), undefined, localCedar);
+    const { groupId, inviteCode } = await svc.createGroup(a, {
+      name: 'Office', budget: 500, currency: 'INR', exchangeDate: '2026-12-25',
+      me: { name: 'Ana', city: 'Pune' }, kindness: { cause: 'Shelter kits', goal: 10 },
+    });
+    await svc.joinGroup(b, { code: inviteCode, name: 'Ben', city: 'Delhi' });
+    await expect(svc.sendThanks(a, groupId, { to: 'a', text: 'me' })).rejects.toThrow(/someone else/);
+    await expect(svc.sendThanks(c, groupId, { to: 'b', text: 'hi' })).rejects.toThrow();
+    await svc.sendThanks(a, groupId, { to: 'b', text: 'For carrying the blankets' });
+
+    const forBen = (await svc.getGroupView(b, groupId)).kindness.thanks[0];
+    expect(forBen).toMatchObject({ from: 'Ana', to: 'Ben', toMe: true, fromMe: false });
+    await svc.kindnessAct(b, groupId, { type: 'thanks', id: forBen.id, action: 'cheer', on: true });
+    await svc.kindnessAct(b, groupId, { type: 'thanks', id: forBen.id, action: 'comment', text: 'Any time' });
+    const forAna = (await svc.getGroupView(a, groupId)).kindness.thanks[0];
+    expect(forAna).toMatchObject({ fromMe: true, cheers: 1 });
+    expect(forAna.comments[0].text).toBe('Any time');
+
+    // The person thanked can take the note down too.
+    await svc.kindnessAct(b, groupId, { type: 'thanks', id: forBen.id, action: 'delete' });
+    expect((await svc.getGroupView(a, groupId)).kindness.thanks).toHaveLength(0);
+  });
+
+  it('lets you delete your own pledge, taking back its points', async () => {
+    const svc = new SantaService(new MemoryStore(), undefined, localCedar);
+    const { groupId, inviteCode } = await svc.createGroup(a, {
+      name: 'Office', budget: 500, currency: 'INR', exchangeDate: '2026-12-25',
+      me: { name: 'Ana', city: 'Pune' }, kindness: { cause: 'Shelter kits', goal: 10 },
+    });
+    await svc.joinGroup(b, { code: inviteCode, name: 'Ben', city: 'Delhi' });
+    await svc.pledge(a, groupId, { item: 'blanket', qty: 2 });
+    const p = (await svc.getGroupView(a, groupId)).kindness.recent[0];
+    await svc.deliverPledge(a, groupId, p.id, { photoKey: 'deeds/a.jpg' });
+    const before = (await svc.getMe(a)).stats.points;
+    await expect(svc.kindnessAct(b, groupId, { type: 'pledge', id: p.id, action: 'delete' })).rejects.toThrow(/Only the person/);
+    await svc.kindnessAct(b, groupId, { type: 'pledge', id: p.id, action: 'cheer', on: true });
+    expect((await svc.getGroupView(a, groupId)).kindness.recent[0].cheers).toBe(1);
+    await svc.kindnessAct(a, groupId, { type: 'pledge', id: p.id, action: 'delete' });
+    const view = await svc.getGroupView(a, groupId);
+    expect(view.kindness.recent).toHaveLength(0);
+    expect(view.kindness.total).toBe(0);
+    expect((await svc.getMe(a)).stats.points).toBe(before - 16);
+  });
+});
+
+describe('worldwide leaderboards', () => {
+  it('ranks every player, the kindest players, and cities', async () => {
+    const { svc } = await wall();
+    const board = await svc.leaderboard(b);
+    expect(board.players).toBe(4);
+    expect(board.top[0].name).toBe('Ana');
+    expect(board.kind.map((r) => r.name)).toEqual(['Ana']);
+    expect(board.cities[0]).toMatchObject({ city: 'Pune', players: 4 });
+  });
+});
+
+describe('Jingle small talk', () => {
+  it('greets differently and talks back', () => {
+    const hi = jingleReply([{ role: 'user', text: 'Hi' }], { name: 'Reny' });
+    const hello = jingleReply([{ role: 'user', text: 'Hi' }, { role: 'assistant', text: hi }, { role: 'user', text: 'hello?' }], { name: 'Reny' });
+    expect(hi).toMatch(/Reny/);
+    expect(hello).not.toBe(hi);
+    expect(jingleReply([{ role: 'user', text: 'how are you' }])).toMatch(/How is your day going\?/);
+    expect(jingleReply([{ role: 'assistant', text: 'Hey! How is your day going?' }, { role: 'user', text: 'pretty good' }])).not.toMatch(/exchange, invite friends, write a wishlist/);
+    expect(jingleReply([{ role: 'user', text: 'tell me a joke' }])).toMatch(/\?/);
+    expect(jingleReply([{ role: 'user', text: 'how do I invite my friends?' }])).toMatch(/invite link/);
+    expect(jingleReply([{ role: 'user', text: 'my name is meera' }])).toMatch(/Meera/);
+  });
+});

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { api, type BoardRow, type GroupView, type HomeData, type MailItem } from '../api';
+import { api, type GroupView, type HomeData, type Leaderboard, type MailItem } from '../api';
 import { SPOT_LABEL, type Spot } from './spots';
 import House3D, { isSurface, type Goal, type SurfaceSpot } from './House3D';
 import Laptop, { GoodDeeds, SleighCatch, type LaptopTab } from './Laptop';
@@ -7,7 +7,8 @@ import ChatWidget from '../chat/ChatWidget';
 import { isPlaying, onMusicChange, startMusic, stopMusic } from '../audio/music';
 import Avatar from './Avatar';
 import Wardrobe from './Wardrobe';
-import Home, { daysUntil, money } from '../Home';
+import Home, { daysUntil, money, openExchange } from '../Home';
+import GroupPage from '../GroupPage';
 import { GiftWall, KindnessStocking, MyWishlist, OrganiserPanel, RevealBoard, RevealCard } from '../GroupPage';
 import { ProofPhoto, SendGift } from './Photos';
 import { DEFAULT_AVATAR } from '../../amplify/functions/santa-api/avatar';
@@ -27,12 +28,13 @@ const DOCK: { spot: Spot; icon: (p: { size?: number }) => ReactNode }[] = [
   { spot: 'door', icon: Door },
 ];
 
-export default function Room({ inviteCode }: { inviteCode?: string }) {
+export default function Room({ inviteCode, groupId: routeGroup }: { inviteCode?: string; groupId?: string }) {
   const [home, setHome] = useState<HomeData | null>(null);
   const [error, setError] = useState('');
   const [goal, setGoal] = useState<Goal>({ spot: null, n: 0 });
   const [panel, setPanel] = useState<SurfaceSpot | null>(null);
   const [laptopTab, setLaptopTab] = useState<LaptopTab | null>(null);
+  const [openGroup, setOpenGroup] = useState<string | null>(null);
   const [question, setQuestion] = useState<string | undefined>(undefined);
   const [musicOn, setMusicOn] = useState(isPlaying());
   const lastUnread = useRef<number | null>(null);
@@ -74,6 +76,7 @@ export default function Room({ inviteCode }: { inviteCode?: string }) {
     }
     if (spot === 'tree') {
       setLaptopTab('exchanges');
+      setOpenGroup(null);
       spot = 'desk';
     }
     setPanel(null);
@@ -89,13 +92,33 @@ export default function Room({ inviteCode }: { inviteCode?: string }) {
       walkTo('robot');
     };
     window.addEventListener('ask-jingle', onAsk);
+    // Exchanges open inside the laptop's window, never on a page of their own.
+    const onOpen = (e: Event) => {
+      const id = (e as CustomEvent<string>).detail;
+      setOpenGroup(id);
+      setLaptopTab('exchanges');
+      setPanel((p) => {
+        if (p !== 'desk') setGoal((g) => ({ spot: 'desk', n: g.n + 1 }));
+        return p;
+      });
+      load();
+    };
+    window.addEventListener('open-exchange', onOpen);
     return () => {
       document.body.classList.remove('in-house');
       off();
       window.removeEventListener('ask-jingle', onAsk);
+      window.removeEventListener('open-exchange', onOpen);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // An old #/g/<id> link (for example from a shared message) opens that exchange on the laptop.
+  useEffect(() => {
+    if (!routeGroup || !home) return;
+    openExchange(routeGroup, true);
+    window.history.replaceState(null, '', '#/');
+  }, [routeGroup, home === null]);
 
   const look = home?.profile?.avatar ?? DEFAULT_AVATAR;
   const welcomeKey = `welcomeRead:${home?.profile?.userId ?? ''}`;
@@ -153,7 +176,14 @@ export default function Room({ inviteCode }: { inviteCode?: string }) {
           !home ? null : s === 'desk' ? (
             <Laptop tab={laptopTab} setTab={setLaptopTab} home={home}>
               {laptopTab === 'letters' && <Desk home={home} onChange={done} />}
-              {laptopTab === 'exchanges' && <TreePanel home={home} onNew={() => setLaptopTab('letters')} />}
+              {laptopTab === 'exchanges' &&
+                (openGroup ? (
+                  <div className="os-pad in-laptop">
+                    <GroupPage key={openGroup} groupId={openGroup} onBack={() => { setOpenGroup(null); load(); }} />
+                  </div>
+                ) : (
+                  <TreePanel home={home} onNew={() => setLaptopTab('letters')} />
+                ))}
               {laptopTab === 'join' && (
                 <div className="os-pad">
                   <h3>Join a friend's exchange</h3>
@@ -206,7 +236,7 @@ export default function Room({ inviteCode }: { inviteCode?: string }) {
             </div>
           ) : (
             <div className="robot-surface">
-              <ChatWidget embedded initial={question} />
+              <ChatWidget embedded initial={question} context={{ name: home.profile?.name }} />
             </div>
           )
         }
@@ -226,10 +256,10 @@ function NextDate({ home }: { home: HomeData }) {
     .sort((a, b) => a.d - b.d)[0];
   if (!upcoming) return null;
   return (
-    <a className="date-chip" href={`#/g/${upcoming.g.id}`}>
+    <button type="button" className="date-chip" onClick={() => openExchange(upcoming.g.id, true)}>
       <b>{upcoming.d}</b>
       <small>{upcoming.d === 1 ? 'day' : 'days'} to {upcoming.g.name}</small>
-    </a>
+    </button>
   );
 }
 
@@ -560,7 +590,7 @@ function TreePanel({ home, onNew }: { home: HomeData; onNew: () => void }) {
         const d = daysUntil(g.exchangeDate);
         return (
           <li key={g.id} style={{ ['--tilt' as string]: `${(i % 2 ? 1 : -1) * (1 + (i % 3))}deg` }}>
-            <a href={`#/g/${g.id}`} className="tag">
+            <button type="button" onClick={() => openExchange(g.id, true)} className="tag">
               <span className="tag-hole" />
               <span className="tag-days">
                 <b>{Math.max(d, 0)}</b>
@@ -572,7 +602,7 @@ function TreePanel({ home, onNew }: { home: HomeData; onNew: () => void }) {
                 {g.isOrganizer ? ' · you organise' : ''}
               </span>
               <span className={`stamp ${g.status}`}>{g.status === 'drawn' ? 'Drawn' : 'Open'}</span>
-            </a>
+            </button>
           </li>
         );
       })}
@@ -611,6 +641,10 @@ function Fireplace({ home, onChange }: { home: HomeData; onChange: () => void })
             reload();
             onChange();
           }}
+          onChanged={() => {
+            reload();
+            onChange();
+          }}
         />
       )}
     </div>
@@ -619,8 +653,8 @@ function Fireplace({ home, onChange }: { home: HomeData; onChange: () => void })
 
 /* ---------------- Notice board ---------------- */
 function Board({ home }: { home: HomeData }) {
-  const [board, setBoard] = useState<{ top: BoardRow[]; me: BoardRow | null; players: number } | null>(null);
-  const [tab, setTab] = useState<'top' | 'wall'>('top');
+  const [board, setBoard] = useState<Leaderboard | null>(null);
+  const [tab, setTab] = useState<'top' | 'kind' | 'cities' | 'wall'>('top');
   const [groupId, setGroupId] = useState<string | null>(firstActive(home));
   const { view } = useGroup(tab === 'wall' ? groupId : null);
   useEffect(() => {
@@ -633,11 +667,66 @@ function Board({ home }: { home: HomeData }) {
         <button className={tab === 'top' ? 'on' : ''} onClick={() => setTab('top')}>
           Top Santas
         </button>
+        <button className={tab === 'kind' ? 'on' : ''} onClick={() => setTab('kind')}>
+          Kindest
+        </button>
+        <button className={tab === 'cities' ? 'on' : ''} onClick={() => setTab('cities')}>
+          Cities
+        </button>
         <button className={tab === 'wall' ? 'on' : ''} onClick={() => setTab('wall')}>
           Gift wall
         </button>
       </div>
-      {tab === 'top' ? (
+      {tab !== 'wall' && board && (
+        <p className="world-note">
+          Worldwide: everyone who plays Secret Santa, Sorted, in every exchange. {board.players} {board.players === 1 ? 'player' : 'players'} so far.
+        </p>
+      )}
+      {tab === 'kind' ? (
+        !board ? (
+          <div className="loader"><People size={40} /></div>
+        ) : board.kind.length === 0 ? (
+          <p className="empty-note">No proved kindness yet anywhere. Hand something over with a photo, or post a good deed, and you are first.</p>
+        ) : (
+          <ol className="leaderboard">
+            {board.kind.map((r) => (
+              <li key={r.userId} className={r.isMe ? 'me' : ''}>
+                <span className={`rank r${r.rank}`}>{r.rank}</span>
+                <span className="mini"><Avatar look={r.avatar as never} size={30} /></span>
+                <span className="who">
+                  <strong>{r.name}{r.isMe ? ' (you)' : ''}</strong>
+                  <small>{r.city ? `${r.city} · ` : ''}{r.pledges} handed over · {r.deeds} good deeds</small>
+                </span>
+                <b className="pts">{r.kindness}</b>
+              </li>
+            ))}
+            {board.kindMe && board.kindMe.rank > 25 && (
+              <li className="me">
+                <span className="rank">{board.kindMe.rank}</span>
+                <span className="who"><strong>You</strong></span>
+                <b className="pts">{board.kindMe.kindness}</b>
+              </li>
+            )}
+          </ol>
+        )
+      ) : tab === 'cities' ? (
+        !board ? (
+          <div className="loader"><People size={40} /></div>
+        ) : (
+          <ol className="leaderboard">
+            {board.cities.map((c) => (
+              <li key={c.city} className={c.city.toLowerCase() === (home.profile?.city ?? '').trim().toLowerCase() ? 'me' : ''}>
+                <span className={`rank r${c.rank}`}>{c.rank}</span>
+                <span className="who">
+                  <strong>{c.city}</strong>
+                  <small>{c.players} {c.players === 1 ? 'player' : 'players'} · {c.kindness} kind acts</small>
+                </span>
+                <b className="pts">{c.points}</b>
+              </li>
+            ))}
+          </ol>
+        )
+      ) : tab === 'top' ? (
         <>
           <div className="my-stats">
             <div><b>{home.stats.points}</b><small>points</small></div>

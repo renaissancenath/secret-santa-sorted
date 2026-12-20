@@ -37,6 +37,7 @@ const routes: Array<[string, RegExp, Route]> = [
   ['POST', /^\/deeds$/, (u, _p, b) => service.postDeed(u, b)],
   ['POST', /^\/deeds\/cheer$/, (u, _p, b) => service.cheerDeed(u, b)],
   ['POST', /^\/deeds\/report$/, (u, _p, b) => service.reportDeed(u, b)],
+  ['POST', /^\/deeds\/act$/, (u, _p, b) => service.deedAct(u, b)],
   ['GET', /^\/me$/, (u) => service.getMe(u)],
   ['PUT', /^\/me$/, (u, _p, b) => service.saveMe(u, b)],
   ['GET', /^\/leaderboard$/, (u) => service.leaderboard(u)],
@@ -52,6 +53,8 @@ const routes: Array<[string, RegExp, Route]> = [
   ['POST', /^\/groups\/([\w-]+)\/shipped$/, (u, [id], b) => service.markShipped(u, id, b)],
   ['PUT', /^\/groups\/([\w-]+)\/kindness$/, (u, [id], b) => service.setKindness(u, id, b)],
   ['POST', /^\/groups\/([\w-]+)\/pledges$/, (u, [id], b) => service.pledge(u, id, b)],
+  ['POST', /^\/groups\/([\w-]+)\/kindness\/act$/, (u, [id], b) => service.kindnessAct(u, id, b)],
+  ['POST', /^\/groups\/([\w-]+)\/thanks$/, (u, [id], b) => service.sendThanks(u, id, b)],
   ['POST', /^\/groups\/([\w-]+)\/pledges\/([\w-]+)\/delivered$/, (u, [id, pid], b) => service.deliverPledge(u, id, pid, b)],
 ];
 

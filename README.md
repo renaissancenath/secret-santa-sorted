@@ -52,8 +52,9 @@ So we made a little home you walk around in, and it quietly handles all of that 
 - **Get your match by mail.** Walk out the front door to the mailbox, open the letter, unwrap the present.
 - **Send your gift with a photo.** Your friend sees the parcel photo without finding out it was you.
 - **Drop out late without drama.** The fewest possible people get a new match, and nobody ever sees the list.
-- **Do some good.** The Kindness Stocking and the Good Deeds wall only count kindness with a real photo, so nobody can fake it.
-- **Ask Jingle,** the little robot floating around your home. He runs on Amazon Bedrock. You can also pet him.
+- **Do some good.** The Kindness Stocking and the Good Deeds wall only count kindness with a real photo, so nobody can fake it. Like, comment on, report or delete posts, and see both sides: what you did, and what friends did for you, from thank-you notes to the gift your Santa sent.
+- **Climb the world rankings.** Top Santas, the kindest players and the warmest cities, across everyone who plays.
+- **Chat with Jingle,** the little robot floating around your home. He runs on Amazon Bedrock, makes small talk and bad jokes when Bedrock isn't available, and likes being petted.
 
 ## The clever bit
 
@@ -104,7 +105,7 @@ GitHub Actions also typechecks, tests and builds every push.
 npm install
 npx ampx sandbox   # your own backend
 npm run dev
-npm test           # 31 tests
+npm test           # 39 tests
 ```
 
 ## Credits

@@ -1,7 +1,6 @@
 import React, { lazy, Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Authenticator, useAuthenticator } from '@aws-amplify/ui-react';
 import Room from './home/Room';
-import GroupPage from './GroupPage';
 import WinterScene from './scene/WinterScene';
 import Intro from './landing/Intro';
 import Landing from './landing/Landing';
@@ -35,7 +34,7 @@ function Shell({ who, action, route }: { who: ReactNode; action: ReactNode; rout
   const groupMatch = route.match(/^\/g\/([\w-]+)/);
   const joinMatch = route.match(/^\/join\/(\w+)/);
   return (
-    <div className={`shell ${groupMatch ? '' : 'at-home'}`}>
+    <div className="shell at-home">
       <Garland />
       <header className="topbar">
         <a href="#/" className="brand">
@@ -47,7 +46,7 @@ function Shell({ who, action, route }: { who: ReactNode; action: ReactNode; rout
         </div>
       </header>
       <main>
-        {groupMatch ? <GroupPage key={groupMatch[1]} groupId={groupMatch[1]} /> : <Room inviteCode={joinMatch?.[1]} />}
+        <Room inviteCode={joinMatch?.[1]} groupId={groupMatch?.[1]} />
       </main>
       <Footer />
     </div>

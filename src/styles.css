@@ -906,3 +906,45 @@ body.in-house .garland { display: none; }
 @keyframes titleZoom { from { opacity: 0; transform: scale(3.2); filter: blur(12px); letter-spacing: 0.3em; } to { opacity: 1; transform: scale(1); filter: blur(0); letter-spacing: 0; } }
 .intro3d.opened .intro-flash { animation: flashIn 1.2s 0.5s ease-out; }
 @keyframes flashIn { 0% { opacity: 0; } 30% { opacity: 0.85; } 100% { opacity: 0; } }
+
+/* Exchanges open inside the laptop window */
+button.tag { border: 0; width: 100%; text-align: left; font: inherit; cursor: pointer; }
+button.back { background: none; border: 0; font: inherit; cursor: pointer; padding: 0; }
+.in-laptop .back { color: var(--ink-soft); }
+.in-laptop .back:hover { color: var(--red); }
+.in-laptop .group { max-width: none; margin: 0; padding: 0; }
+
+/* Likes, comments, report and delete (deeds, pledges, thank-you notes) */
+.social { width: 100%; margin-top: 6px; }
+.social-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.social-spacer { flex: 1; }
+.social .like, .social .comment-toggle { display: inline-flex; align-items: center; gap: 5px; border: 1.5px solid var(--line); background: #fff; border-radius: 999px; padding: 4px 11px; font: 600 0.8rem var(--font-body); cursor: pointer; color: var(--ink-soft); }
+.social .like { color: var(--red); }
+.social .like.on { background: var(--red); color: #fff; border-color: var(--red); }
+.social .like:active { transform: scale(0.94); }
+.social .comment-toggle.on { border-color: var(--ink-soft); color: var(--ink); }
+.social .like b, .social .comment-toggle b { font-weight: 700; }
+.social .report, .social .delete, .comment-meta button, .confirm-del button { border: none; background: none; color: var(--ink-soft); font: 500 0.78rem var(--font-body); text-decoration: underline; cursor: pointer; padding: 2px 4px; }
+.social .report:disabled, .comment-meta button:disabled { text-decoration: none; opacity: 0.6; cursor: default; }
+.social .delete:hover, .confirm-del .danger { color: var(--red); }
+.confirm-del { font-size: 0.8rem; color: var(--ink); display: inline-flex; align-items: center; gap: 2px; }
+.confirm-del .danger { font-weight: 700; }
+.comments { margin-top: 8px; padding: 8px 10px; border-radius: 10px; background: rgba(255, 255, 255, 0.7); border: 1px solid var(--line); }
+.comments ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.comments li p { margin: 0; font-size: 0.88rem; color: var(--ink); }
+.comment-meta { font-size: 0.74rem; color: var(--ink-soft); display: inline-flex; gap: 4px; align-items: center; }
+.comment-form { display: flex; gap: 6px; margin-top: 8px; }
+.comment-form input { flex: 1; min-width: 0; }
+.btn.small { padding: 6px 12px; font-size: 0.82rem; }
+
+/* The stocking's feed, both ways round */
+.kind-feed { margin-top: 14px; }
+.kind-feed .tabs-row { margin-bottom: 10px; }
+.feed-body { flex: 1; min-width: 180px; display: grid; gap: 4px; }
+.recent.proofs li.thanks { background: #fff6e6; border: 1.5px solid #f0d9a8; }
+.recent.proofs li.gift-line { background: #e8f1ec; }
+.thanks-text { margin: 0; font-style: italic; color: var(--ink); }
+.thank-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 12px; padding: 10px; border-radius: 12px; border: 1.5px dashed var(--line); }
+.thank-form input { flex: 1; min-width: 180px; }
+.thank-form .error { width: 100%; }
+.world-note { font-size: 0.85rem; color: var(--ink-soft); margin: -6px 0 12px; }

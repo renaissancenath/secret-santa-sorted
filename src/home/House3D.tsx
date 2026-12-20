@@ -50,7 +50,7 @@ const SURFACES: Record<SurfaceSpot, Surface> = {
   fireplace: { center: v(-1.6, 2.28, -2.58), normal: v(0, 0, 1), w: 1.0, h: 0.86, px: 980 },
   robot: { center: v(3.2, 1.45, -2.2), normal: v(-0.75, 0, 1).normalize(), w: 0.85, h: 0.95, px: 640 },
 };
-const ROBOT_DOCK = v(3.25, 0, -1.55);
+const ROBOT_DOCK = v(3.3, 0, -2.45);
 export const isSurface = (s: string): s is SurfaceSpot => s in SURFACES;
 
 function frameView(sf: Surface, aspect: number, fov: number): View {
@@ -586,18 +586,18 @@ function buildHouse(scene: THREE.Scene) {
   const letter = new THREE.Mesh(new THREE.PlaneGeometry(0.24, 0.32), new THREE.MeshStandardMaterial({ map: letterTex(), roughness: 0.9 }));
   letter.rotation.x = -Math.PI / 2;
   letter.rotation.z = 0.25;
-  letter.position.set(-0.58, 0.795, 0.6);
+  letter.position.set(-0.5, 0.795, 0.66);
   desk.add(letter);
   // lamp
-  box(0.14, 0.03, 0.14, std('#2c4f7a'), -0.68, 0.8, 0.2, desk);
+  box(0.14, 0.03, 0.14, std('#2c4f7a'), -0.68, 0.8, 0.4, desk);
   const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, 0.35, 8), std('#c9a34a', { metalness: 0.6 }));
-  stem.position.set(-0.68, 0.97, 0.2);
+  stem.position.set(-0.68, 0.97, 0.4);
   desk.add(stem);
   const shade = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.16, 20, 1, true), new THREE.MeshStandardMaterial({ color: '#f2c14e', emissive: '#f2a93e', emissiveIntensity: 1.2, side: THREE.DoubleSide }));
-  shade.position.set(-0.68, 1.18, 0.2);
+  shade.position.set(-0.68, 1.18, 0.4);
   desk.add(shade);
   const lampLight = new THREE.PointLight('#ffc773', 1.1, 3, 1.8);
-  lampLight.position.set(0.85, 1.12, -2.85);
+  lampLight.position.set(0.92, 1.12, -2.6);
   scene.add(lampLight);
   const deskMug = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.04, 0.1, 16), std('#1f5c45'));
   deskMug.position.set(0.66, 0.84, 0.55);
@@ -953,7 +953,7 @@ function buildHouse(scene: THREE.Scene) {
     const BZ = -D - 10;
     // It ends in a T at the front street (which runs along z at x = W + 7.5), so its
     // snowbanks and lines stop at that street's kerb instead of crossing it.
-    const BX0 = -60, BX1 = W + 7.5 - 2.2;
+    const BX0 = -90, BX1 = W + 7.5 - 2.2;
     const road2 = new THREE.Mesh(new THREE.PlaneGeometry(BX1 - BX0, 4.4), std('#2b2f3a', { roughness: 0.6, metalness: 0.1 }));
     road2.rotation.x = -Math.PI / 2;
     road2.position.set((BX0 + BX1) / 2, 0.004, BZ);
@@ -998,18 +998,11 @@ function buildHouse(scene: THREE.Scene) {
     pond.position.set(11, 0.01, BZ - 5);
     scene.add(pond);
     // cars on the back street
-    const backCars = [
-      { car: makeCar('#e9b949'), lane: BZ + 1.05, speed: 5, x: -40, dir: 1 },
-      { car: makeCar('#1f5c45'), lane: BZ - 1.05, speed: 3.8, x: 20, dir: -1 },
-    ];
-    anim.push((t) => {
-      for (const c of backCars) {
-        const span = 80;
-        const x = ((((c.x + c.dir * c.speed * t) % span) + span * 1.5) % span) - span / 2;
-        c.car.position.set(x, 0, c.lane);
-        c.car.rotation.y = c.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
-      }
-    });
+    // They stay on the tarmac: at the T they turn onto the front street, and they only
+    // appear or vanish far away in the fog.
+    const RX = W + 7.5;
+    driveLoop(makeCar('#e9b949'), [[BX0 + 1, BZ + 1.05], [RX - 1.05 - 1.6, BZ + 1.05], [RX - 1.05, BZ + 1.05 + 1.6], [RX - 1.05, 90]], 5, 0);
+    driveLoop(makeCar('#1f5c45'), [[RX + 1.05, 90], [RX + 1.05, BZ - 1.05 + 2.2], [RX + 1.05 - 2.2, BZ - 1.05], [BX0 + 1, BZ - 1.05]], 3.8, 40);
     // snow falling behind the house too
     const N2 = 1100;
     const f2 = new Float32Array(N2 * 3);
@@ -1150,29 +1143,32 @@ function buildHouse(scene: THREE.Scene) {
 
   // the street, with snowbanks, dashed lines and street lamps
   const ROAD_X = W + 7.5;
-  const road = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 60), std('#2b2f3a', { roughness: 0.6, metalness: 0.1 }));
+  const road = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 180), std('#2b2f3a', { roughness: 0.6, metalness: 0.1 }));
   road.rotation.x = -Math.PI / 2;
   road.position.set(ROAD_X, 0.005, 0);
   scene.add(road);
-  for (let z = -30; z < 30; z += 2.4) box(0.12, 0.01, 1.2, std('#e9e2c8'), ROAD_X, 0.012, z);
+  for (let z = -90; z < 90; z += 2.4) box(0.12, 0.01, 1.2, std('#e9e2c8'), ROAD_X, 0.012, z);
   // snowbanks on both sides; the house side has a gap where the back street joins
   const BACK_Z = -D - 10;
-  box(0.7, 0.25, 60, snowCap, ROAD_X + 2.55, 0.1, 0);
+  box(0.7, 0.25, 180, snowCap, ROAD_X + 2.55, 0.1, 0);
   const gapA = BACK_Z - 2.9, gapB = BACK_Z + 2.9;
-  box(0.7, 0.25, gapA + 30, snowCap, ROAD_X - 2.55, 0.1, (gapA - 30) / 2);
-  box(0.7, 0.25, 30 - gapB, snowCap, ROAD_X - 2.55, 0.1, (gapB + 30) / 2);
+  box(0.7, 0.25, gapA + 90, snowCap, ROAD_X - 2.55, 0.1, (gapA - 90) / 2);
+  box(0.7, 0.25, 90 - gapB, snowCap, ROAD_X - 2.55, 0.1, (gapB + 90) / 2);
   const lampPostMat = std('#1d2330', { metalness: 0.6, roughness: 0.4 });
-  for (let z = -18; z <= 18; z += 9) {
-    for (const side of [-1, 1]) {
+  // Lamps stand on the house side of the street, on the kerb, with their arms reaching
+  // over the road, so none of them ends up in front of a shop door. They skip the
+  // garden path and the corner where the back street joins.
+  for (const z of [-27, -19, -7, 6, 15, 24]) {
+    for (const side of [-1]) {
       const lx = ROAD_X + side * 2.6;
-      const lz = z + (side > 0 ? 4.5 : 0);
+      const lz = z;
       box(0.08, 3.2, 0.08, lampPostMat, lx, 1.6, lz);
       box(0.6, 0.06, 0.06, lampPostMat, lx - side * 0.28, 3.15, lz);
       const head = new THREE.Mesh(new THREE.SphereGeometry(0.13, 12, 12), glow('#ffd9a0', 1.6));
       head.position.set(lx - side * 0.55, 3.05, lz);
       scene.add(head);
       // a wreath on every other lamp post
-      if ((z / 9 + side) % 2 === 0) {
+      if (Math.abs(z) % 2 === 1) {
         const wr = new THREE.Mesh(new THREE.TorusGeometry(0.18, 0.05, 8, 20), std('#1f5c45'));
         wr.position.set(lx, 2.3, lz);
         wr.rotation.y = Math.PI / 2;
@@ -1185,7 +1181,9 @@ function buildHouse(scene: THREE.Scene) {
   scene.add(streetLight);
 
   // shops across the road
-  const SHOP_X = ROAD_X + 4.6;
+  const SHOP_X = ROAD_X + 5.4;
+  // a snowy pavement in front of the shops
+  box(1.9, 0.08, 34, std('#c9d3e3', { roughness: 1 }), ROAD_X + 3.9, 0.04, 0);
   const shops = [
     { name: 'BAKERY', wall: '#7c3b2a', awning: ['#b3122e', '#fbf3e1'], z: -9 },
     { name: 'TOY SHOP', wall: '#2c4f7a', awning: ['#e9b949', '#2c4f7a'], z: -3 },
@@ -1237,7 +1235,7 @@ function buildHouse(scene: THREE.Scene) {
   for (const sh of shops) addShop(sh, SHOP_X, sh.z, -Math.PI / 2);
   // a big town Christmas tree at the end of the street
   const townTree = new THREE.Group();
-  townTree.position.set(ROAD_X + 1, 0, -22);
+  townTree.position.set(SHOP_X + 1.6, 0, -17);
   scene.add(townTree);
   [[2.2, 3, 2], [1.7, 2.6, 3.6], [1.1, 2.2, 5]].forEach(([r, hh, y]) => {
     const c = new THREE.Mesh(new THREE.ConeGeometry(r, hh, 14), pineOut);
@@ -1278,18 +1276,23 @@ function buildHouse(scene: THREE.Scene) {
     scene.add(car);
     return car;
   };
-  const cars = [
-    { car: makeCar('#b3122e'), lane: ROAD_X - 1.05, speed: 6, z: -25, dir: 1 },
-    { car: makeCar('#2c4f7a'), lane: ROAD_X + 1.05, speed: 4.5, z: 18, dir: -1 },
-  ];
-  anim.push((t) => {
-    for (const c of cars) {
-      const span = 60;
-      const z = ((((c.z + c.dir * c.speed * t) % span) + span * 1.5) % span) - span / 2;
-      c.car.position.set(c.lane, 0, z);
-      c.car.rotation.y = c.dir > 0 ? 0 : Math.PI;
-    }
-  });
+  // Drives a car along a list of [x, z] points over and over. The road runs well into
+  // the fog at both ends, so the jump back to the start is never seen.
+  function driveLoop(car: THREE.Object3D, pts: [number, number][], speed: number, offset: number) {
+    const lens = pts.slice(1).map((p, i) => Math.hypot(p[0] - pts[i][0], p[1] - pts[i][1]));
+    const total = lens.reduce((a, b) => a + b, 0);
+    anim.push((t) => {
+      let d = (offset + speed * t) % total;
+      let i = 0;
+      while (i < lens.length - 1 && d > lens[i]) d -= lens[i++];
+      const [ax, az] = pts[i], [bx, bz] = pts[i + 1];
+      const k = d / lens[i];
+      car.position.set(ax + (bx - ax) * k, 0, az + (bz - az) * k);
+      car.rotation.y = Math.atan2(bx - ax, bz - az);
+    });
+  }
+  driveLoop(makeCar('#b3122e'), [[ROAD_X - 1.05, -90], [ROAD_X - 1.05, 90]], 6, 20);
+  driveLoop(makeCar('#2c4f7a'), [[ROAD_X + 1.05, 90], [ROAD_X + 1.05, -90]], 4.5, 70);
 
   // a snowman in the yard
   const snowman = new THREE.Group();
@@ -1533,17 +1536,18 @@ function buildHouse(scene: THREE.Scene) {
 
   // framed pictures and a wall clock
   const frameMat = std('#c9a34a', { metalness: 0.5, roughness: 0.4 });
-  const photo = (x: number, y: number, z: number, ry: number, paint: (g: CanvasRenderingContext2D) => void) => {
+  const photo = (x: number, y: number, z: number, ry: number, paint: (g: CanvasRenderingContext2D) => void, fw = 0.56, fh = 0.44) => {
     const f = new THREE.Group();
     f.position.set(x, y, z);
     f.rotation.y = ry;
     scene.add(f);
-    box(0.56, 0.44, 0.03, frameMat, 0, 0, 0, f);
-    const pic = new THREE.Mesh(new THREE.PlaneGeometry(0.48, 0.36), new THREE.MeshStandardMaterial({ map: canvasTex(256, 192, paint) }));
+    box(fw, fh, 0.03, frameMat, 0, 0, 0, f);
+    box(fw - 0.05, fh - 0.05, 0.005, std('#f6efe0'), 0, 0, 0.017, f);
+    const pic = new THREE.Mesh(new THREE.PlaneGeometry(fw - 0.12, fh - 0.12), new THREE.MeshStandardMaterial({ map: canvasTex(256, Math.round((256 * (fh - 0.12)) / (fw - 0.12)), paint) }));
     pic.position.z = 0.02;
     f.add(pic);
   };
-  photo(0.2, 1.75, D - 0.02, Math.PI, (g) => {
+  photo(0.15, 1.62, D - 0.02, Math.PI, (g) => {
     g.fillStyle = '#28406e';
     g.fillRect(0, 0, 256, 192);
     g.fillStyle = '#eef3fb';
@@ -1557,7 +1561,7 @@ function buildHouse(scene: THREE.Scene) {
       g.fill();
     }
   });
-  photo(0.9, 1.6, D - 0.02, Math.PI, (g) => {
+  photo(0.95, 1.78, D - 0.02, Math.PI, (g) => {
     g.fillStyle = '#7a1f2b';
     g.fillRect(0, 0, 256, 192);
     g.fillStyle = '#f2c14e';
@@ -1565,7 +1569,30 @@ function buildHouse(scene: THREE.Scene) {
     g.textAlign = 'center';
     g.fillText('Home for', 128, 86);
     g.fillText('the holidays', 128, 128);
-  });
+  }, 0.62, 0.5);
+  // a tall portrait: a snowman under the stars
+  photo(-0.5, 1.75, D - 0.02, Math.PI, (g) => {
+    const H2 = g.canvas.height;
+    g.fillStyle = '#16264a';
+    g.fillRect(0, 0, 256, H2);
+    g.fillStyle = '#ffffff';
+    for (let i = 0; i < 40; i++) g.fillRect((i * 97) % 256, (i * 53) % (H2 * 0.6), 2, 2);
+    g.fillStyle = '#eef3fb';
+    g.fillRect(0, H2 * 0.78, 256, H2 * 0.22);
+    for (const [cy, r] of [[0.7, 46], [0.5, 34], [0.35, 24]] as const) {
+      g.beginPath();
+      g.arc(128, H2 * cy, r, 0, Math.PI * 2);
+      g.fill();
+    }
+    g.fillStyle = '#b3122e';
+    g.fillRect(100, H2 * 0.41, 56, 10);
+    g.fillStyle = '#e0812f';
+    g.beginPath();
+    g.moveTo(128, H2 * 0.35);
+    g.lineTo(152, H2 * 0.36);
+    g.lineTo(128, H2 * 0.37);
+    g.fill();
+  }, 0.4, 0.56);
   const clock = new THREE.Group();
   clock.position.set(W - 0.03, 2.1, 1.75);
   clock.rotation.y = -Math.PI / 2;
@@ -1661,21 +1688,117 @@ function buildHouse(scene: THREE.Scene) {
 
   // wreaths on the walls, mistletoe over the door, star lanterns from the beams
   const wreathAt = (x: number, y: number, z: number, ry: number, r = 0.26) => {
-    const w = new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.3, 10, 28), std('#1f5c45'));
+    const w = new THREE.Group();
     w.position.set(x, y, z);
     w.rotation.y = ry;
     scene.add(w);
-    for (let i = 0; i < 9; i++) {
-      const a = (i / 9) * Math.PI * 2;
-      const b = new THREE.Mesh(new THREE.SphereGeometry(r * 0.12, 8, 8), glow(i % 3 ? '#d62f4b' : '#ffcf5a', 1.2));
-      const p = v(Math.cos(a) * r, Math.sin(a) * r, r * 0.25).applyAxisAngle(v(0, 1, 0), ry);
-      b.position.set(x + p.x, y + p.y, z + p.z);
-      scene.add(b);
+    w.add(new THREE.Mesh(new THREE.TorusGeometry(r, r * 0.26, 10, 28), std('#173f2c')));
+    // fir sprigs all round, in two greens, so it reads as a bushy wreath
+    const fir = [std('#1f5c45', { roughness: 0.9 }), std('#2e7351', { roughness: 0.9 })];
+    for (let i = 0; i < 36; i++) {
+      const a = (i / 36) * Math.PI * 2 + rand(-0.05, 0.05);
+      const rr = r + rand(-0.06, 0.06) * r * 3;
+      const sp = new THREE.Mesh(new THREE.ConeGeometry(r * 0.13, r * 0.5, 5), fir[i % 2]);
+      sp.position.set(Math.cos(a) * rr, Math.sin(a) * rr, rand(0, r * 0.2));
+      sp.rotation.z = a + (i % 2 ? 0.9 : -0.9);
+      w.add(sp);
     }
-    box(0.12, 0.16, 0.04, std('#c8102e'), x, y - r, z).rotation.y = ry;
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2 + 0.2;
+      const b = new THREE.Mesh(new THREE.SphereGeometry(r * (i % 4 ? 0.07 : 0.11), 10, 8), i % 4 ? std('#c8102e', { roughness: 0.3 }) : glow('#ffcf5a', 1.4));
+      b.position.set(Math.cos(a) * r * 1.05, Math.sin(a) * r * 1.05, r * 0.28);
+      w.add(b);
+    }
+    for (const a of [0.9, 2.5, 4.2]) {
+      const pc = new THREE.Mesh(new THREE.SphereGeometry(r * 0.09, 8, 6), std('#6b4426'));
+      pc.scale.set(1, 1.5, 1);
+      pc.position.set(Math.cos(a) * r, Math.sin(a) * r, r * 0.3);
+      w.add(pc);
+    }
+    // a velvet bow with two loops and two tails at the bottom
+    const ribbon = std('#b3122e', { roughness: 0.6 });
+    for (const s of [-1, 1]) {
+      const loop = new THREE.Mesh(new THREE.TorusGeometry(r * 0.2, r * 0.06, 8, 16), ribbon);
+      loop.scale.set(1.3, 0.8, 0.6);
+      loop.position.set(s * r * 0.22, -r, r * 0.32);
+      w.add(loop);
+      const tail = box(r * 0.12, r * 0.55, 0.01, ribbon, s * r * 0.12, -r - r * 0.35, r * 0.3, w);
+      tail.rotation.z = s * 0.3;
+    }
+    box(r * 0.16, r * 0.16, r * 0.1, ribbon, 0, -r, r * 0.36, w);
+    return w;
   };
-  wreathAt(2.4, 1.95, D - 0.05, Math.PI);
-  wreathAt(-0.45, 1.8, D - 0.05, Math.PI); // between the bookshelf and the photos, not behind the shelf
+  wreathAt(2.4, 1.9, D - 0.05, Math.PI, 0.34);
+  // a fir garland swagged along the top of the front wall, with baubles and warm bulbs
+  {
+    const xs = [-0.75, 0.55, 1.75, 3.0];
+    const firA = std('#1f5c45', { roughness: 0.9 });
+    const firB = std('#2e7351', { roughness: 0.9 });
+    for (let k = 0; k < xs.length - 1; k++) {
+      const a = xs[k], b = xs[k + 1];
+      for (let i = 0; i <= 18; i++) {
+        const t = i / 18;
+        const x = a + (b - a) * t;
+        const y = 2.68 - Math.sin(t * Math.PI) * 0.22;
+        const sp = new THREE.Mesh(new THREE.SphereGeometry(0.07, 7, 6), i % 2 ? firA : firB);
+        sp.scale.set(1.3, 0.8, 0.7);
+        sp.position.set(x, y, D - 0.07);
+        scene.add(sp);
+        if (i % 3 === 1) {
+          const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.022, 8, 8), glow('#ffd58a', 3));
+          bulb.position.set(x + 0.03, y - 0.02, D - 0.13);
+          scene.add(bulb);
+        }
+        if (i === 9) {
+          const bauble = new THREE.Mesh(new THREE.SphereGeometry(0.05, 12, 10), std(['#c8102e', '#d9a43a', '#2c4f7a'][k % 3], { metalness: 0.5, roughness: 0.2 }));
+          bauble.position.set(x, y - 0.08, D - 0.1);
+          scene.add(bauble);
+        }
+      }
+    }
+    for (const x of xs) {
+      const knot = box(0.1, 0.1, 0.05, std('#b3122e'), x, 2.68, D - 0.12);
+      knot.rotation.z = Math.PI / 4;
+    }
+    // a little pennant bunting spelling the season's greeting over the photos
+    const word = 'MERRY & BRIGHT';
+    for (let i = 0; i < word.length; i++) {
+      const ch = word[i];
+      if (ch === ' ') continue;
+      // the viewer faces +z here, so their left is +x: lay the letters out from +x
+      const x = 1.17 - i * 0.145;
+      const y = 2.26 - Math.sin((i / (word.length - 1)) * Math.PI) * 0.08;
+      const flag = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.12, 0.16),
+        new THREE.MeshStandardMaterial({
+          map: canvasTex(64, 84, (g) => {
+            g.fillStyle = i % 2 ? '#b3122e' : '#1f5c45';
+            g.beginPath();
+            g.moveTo(0, 0);
+            g.lineTo(64, 0);
+            g.lineTo(32, 84);
+            g.fill();
+            g.fillStyle = '#fbf3e1';
+            g.font = 'bold 34px Fraunces, Georgia, serif';
+            g.textAlign = 'center';
+            g.fillText(ch, 32, 40);
+          }),
+          transparent: true,
+          side: THREE.DoubleSide,
+        }),
+      );
+      flag.position.set(x, y, D - 0.04);
+      flag.rotation.y = Math.PI;
+      scene.add(flag);
+    }
+    // the cord the flags hang from
+    const cordPts: THREE.Vector3[] = [];
+    for (let i = 0; i <= 20; i++) {
+      const t = i / 20;
+      cordPts.push(v(1.23 - t * 2.01, 2.34 - Math.sin(t * Math.PI) * 0.08, D - 0.035));
+    }
+    scene.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(cordPts), new THREE.LineBasicMaterial({ color: '#7a5a3a' })));
+  }
   const mist = new THREE.Group();
   mist.position.set(W - 0.2, 2.45, -0.4);
   scene.add(mist);

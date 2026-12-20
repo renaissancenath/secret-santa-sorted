@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { uploadData } from 'aws-amplify/storage';
-import { api, type GroupView, type PledgeItem } from './api';
+import { api, type GroupView, type PledgeItem, type SocialAction } from './api';
+import SocialBar from './ui/Social';
 import { daysUntil, money } from './Home';
 import { playChime } from './audio/music';
 import Confetti from './ui/Confetti';
@@ -13,7 +14,7 @@ import {
 
 type Notice = { kind: 'ok' | 'warn' | 'error'; text: string; names?: string[] } | null;
 
-export default function GroupPage({ groupId }: { groupId: string }) {
+export default function GroupPage({ groupId, onBack }: { groupId: string; onBack?: () => void }) {
   const [view, setView] = useState<GroupView | null>(null);
   const [notice, setNotice] = useState<Notice>(null);
   const [busy, setBusy] = useState(false);
@@ -72,9 +73,15 @@ export default function GroupPage({ groupId }: { groupId: string }) {
 
   return (
     <div className="group">
-      <a href="#/" className="back">
-        <Back size={18} /> All exchanges
-      </a>
+      {onBack ? (
+        <button type="button" className="back" onClick={onBack}>
+          <Back size={18} /> All exchanges
+        </button>
+      ) : (
+        <a href="#/" className="back">
+          <Back size={18} /> All exchanges
+        </a>
+      )}
 
       <section className="postcard-hero">
         <div className="airmail" aria-hidden="true" />
@@ -222,6 +229,8 @@ export default function GroupPage({ groupId }: { groupId: string }) {
           })
         }
         onSetup={(cause, goal) => act(async () => { await api.setKindness(group.id, { cause, goal }); })}
+        onDelivered={(p) => { setNotice({ kind: 'ok', text: `Handover proved. +${p} points` }); load(); }}
+        onChanged={load}
       />
     </div>
   );
@@ -582,13 +591,15 @@ const ITEMS: { id: PledgeItem; label: string }[] = [
 ];
 
 export function KindnessStocking({
-  view, busy, onPledge, onSetup, onDelivered,
+  view, busy, onPledge, onSetup, onDelivered, onChanged,
 }: {
   view: GroupView;
   busy: boolean;
   onPledge: (item: PledgeItem, qty: number) => void;
   onSetup: (cause: string, goal: number) => void;
   onDelivered?: (points: number) => void;
+  /** Called after a like, comment, report, delete or thank-you note, so the view reloads. */
+  onChanged?: () => void;
 }) {
   const k = view.kindness;
   const [cause, setCause] = useState('Winter kits for a night shelter in our cities');
@@ -664,23 +675,135 @@ export function KindnessStocking({
             </label>
           </>
         )}
-        {k.recent.length > 0 && (
-          <ul className="recent proofs">
-            {k.recent.slice(0, 8).map((r) => (
-              <li key={r.id} className={r.proofKey ? 'done' : 'open'}>
-                {r.proofKey && <ProofPhoto path={r.proofKey} alt={`${r.name} handing over ${r.item}`} />}
-                <span>
-                  <b>{r.name}</b> in {r.city}: {r.qty} × {ITEMS.find((x) => x.id === r.item)?.label.toLowerCase()}{' '}
-                  {r.proofKey ? <em className="ok">handed over</em> : <em>promised</em>}
-                </span>
-                {r.mine && !r.proofKey && onDelivered && <DeliverButton groupId={view.group.id} pledgeId={r.id} onDone={onDelivered} />}
-              </li>
-            ))}
-          </ul>
-        )}
+        <KindnessFeed view={view} onDelivered={onDelivered} onChanged={onChanged ?? (() => {})} />
         <p className="hint">Promise something, hand it to a shelter, community fridge or donation drive near you, then add a photo of the handover. Only handovers with a photo fill the stocking and earn points.</p>
       </div>
     </section>
+  );
+}
+
+type FeedItem =
+  | { kind: 'pledge'; at: string; p: GroupView['kindness']['recent'][number] }
+  | { kind: 'thanks'; at: string; t: GroupView['kindness']['thanks'][number] }
+  | { kind: 'gift'; at: string; text: string };
+
+/**
+ * The stocking's story, both ways round: everything everyone did, what you did, and what
+ * others did for you (thank-you notes, the gift from your Secret Santa, likes and comments
+ * on your handovers).
+ */
+function KindnessFeed({ view, onDelivered, onChanged }: { view: GroupView; onDelivered?: (points: number) => void; onChanged: () => void }) {
+  const k = view.kindness;
+  const [tab, setTab] = useState<'all' | 'mine' | 'forMe'>('all');
+  const [to, setTo] = useState('');
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const others = view.members.filter((m) => m.status === 'active' && m.userId !== view.me.userId);
+  const thanks = k.thanks ?? [];
+
+  const items: FeedItem[] = [
+    ...k.recent.map((p) => ({ kind: 'pledge' as const, at: p.createdAt, p })),
+    ...thanks.map((t) => ({ kind: 'thanks' as const, at: t.createdAt, t })),
+  ];
+  if (view.myMatch?.shippedAt) items.push({ kind: 'gift', at: view.myMatch.shippedAt, text: `You sent your Secret Santa gift to ${view.myMatch.name}.` });
+  if (view.mySanta?.shippedAt)
+    items.push({ kind: 'gift', at: view.mySanta.shippedAt, text: view.mySanta.name ? `${view.mySanta.name} was your Secret Santa and sent you a gift.` : 'Your Secret Santa sent you a gift. It is on its way.' });
+  const mineGift = (it: FeedItem) => it.kind === 'gift' && it.text.startsWith('You sent');
+  const shown = items
+    .filter((it) =>
+      tab === 'all'
+        ? it.kind !== 'gift'
+        : tab === 'mine'
+          ? (it.kind === 'pledge' && it.p.mine) || (it.kind === 'thanks' && it.t.fromMe) || mineGift(it)
+          : (it.kind === 'thanks' && it.t.toMe) || (it.kind === 'gift' && !mineGift(it)) || (it.kind === 'pledge' && it.p.mine && (it.p.cheers > 0 || it.p.comments.some((c) => !c.mine))),
+    )
+    .sort((a, b) => b.at.localeCompare(a.at));
+
+  const pledgeAct = (id: string) => async (a: SocialAction) => {
+    await api.kindnessAct(view.group.id, 'pledge', id, a);
+    onChanged();
+  };
+  const thanksAct = (id: string) => async (a: SocialAction) => {
+    await api.kindnessAct(view.group.id, 'thanks', id, a);
+    onChanged();
+  };
+  const empty = { all: 'Nothing here yet. Promise something above to start.', mine: 'You have not done anything here yet. Promise something above or thank a friend below.', forMe: 'Nothing for you yet. When a friend thanks you, your Santa ships your gift, or people like or comment on your handovers, it shows up here.' }[tab];
+
+  return (
+    <div className="kind-feed">
+      <div className="tabs-row">
+        <button className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>Everyone</button>
+        <button className={tab === 'mine' ? 'on' : ''} onClick={() => setTab('mine')}>What I did</button>
+        <button className={tab === 'forMe' ? 'on' : ''} onClick={() => setTab('forMe')}>Done for me</button>
+      </div>
+      {shown.length === 0 ? (
+        <p className="empty-note">{empty}</p>
+      ) : (
+        <ul className="recent proofs">
+          {shown.map((it) =>
+            it.kind === 'pledge' ? (
+              <li key={`p${it.p.id}`} className={it.p.proofKey ? 'done' : 'open'}>
+                {it.p.proofKey && <ProofPhoto path={it.p.proofKey} alt={`${it.p.name} handing over ${it.p.item}`} />}
+                <div className="feed-body">
+                  <span>
+                    <b>{it.p.mine ? 'You' : it.p.name}</b> in {it.p.city}: {it.p.qty} × {ITEMS.find((x) => x.id === it.p.item)?.label.toLowerCase()}{' '}
+                    {it.p.proofKey ? <em className="ok">handed over</em> : <em>promised</em>}
+                  </span>
+                  {it.p.mine && !it.p.proofKey && onDelivered && <DeliverButton groupId={view.group.id} pledgeId={it.p.id} onDone={onDelivered} />}
+                  <SocialBar item={it.p} mine={it.p.mine} act={pledgeAct(it.p.id)} deleteWhat="pledge" />
+                </div>
+              </li>
+            ) : it.kind === 'thanks' ? (
+              <li key={`t${it.t.id}`} className="thanks">
+                <div className="feed-body">
+                  <span>
+                    <b>{it.t.fromMe ? 'You' : it.t.from}</b> thanked <b>{it.t.toMe ? 'you' : it.t.to}</b>
+                  </span>
+                  <p className="thanks-text">{it.t.text}</p>
+                  <SocialBar item={it.t} mine={it.t.fromMe} canDelete={it.t.fromMe || it.t.toMe} act={thanksAct(it.t.id)} deleteWhat="note" />
+                </div>
+              </li>
+            ) : (
+              <li key={`g${it.at}`} className="gift-line">
+                <div className="feed-body"><span>{it.text}</span></div>
+              </li>
+            ),
+          )}
+        </ul>
+      )}
+      {view.me.status === 'active' && others.length > 0 && (
+        <form
+          className="thank-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            setBusy(true);
+            setError('');
+            try {
+              await api.thank(view.group.id, to, note);
+              setNote('');
+              setTab('mine');
+              onChanged();
+            } catch (err) {
+              setError((err as Error).message);
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          <b>Thank someone</b>
+          <select value={to} onChange={(e) => setTo(e.target.value)} required aria-label="Who to thank">
+            <option value="">Who?</option>
+            {others.map((m) => (
+              <option key={m.userId} value={m.userId}>{m.name}</option>
+            ))}
+          </select>
+          <input value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} placeholder="For driving the blankets to the shelter with me" required />
+          <button className="btn small" disabled={busy || !to || !note.trim()}>Send thanks</button>
+          {error && <p className="error">{error}</p>}
+        </form>
+      )}
+    </div>
   );
 }
 

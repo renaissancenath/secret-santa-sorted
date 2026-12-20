@@ -4,17 +4,18 @@
  * If Bedrock is not reachable, it falls back to built-in answers so help always works.
  */
 import { BedrockRuntimeClient, ConverseCommand } from '@aws-sdk/client-bedrock-runtime';
-import { faqAnswer, type HelpContext } from './faq';
+import { faqAnswer, jingleReply, type HelpContext } from './faq';
 
-export { faqAnswer };
+export { faqAnswer, jingleReply };
 
 export interface HelpRequest {
   messages: { role: 'user' | 'assistant'; text: string }[];
   context?: HelpContext;
 }
 
-const SYSTEM = `You are Jingle, a cheerful helper elf inside the web app "Secret Santa, Sorted".
-Answer in 1-4 short sentences, warm and simple. Never use emoji. Use plain words, no markdown headings.
+const SYSTEM = `You are Jingle, a small, cheerful robot who lives in the player's 3D winter cabin in the web app "Secret Santa, Sorted".
+Talk like a warm, funny friend, not like a help page: answer greetings and small talk naturally, ask a question back now and then, use the player's name if you know it, and remember what was said earlier in the chat.
+Keep replies to 1-4 short sentences. Never use emoji. Use plain words, no markdown headings.
 What the app does and how to use it:
 - The app is a 3D log cabin: walk with WASD or arrows, drag to look, press E to use things. The laptop on the desk runs exchanges, the mailbox outside brings your match, the fireplace holds the Kindness Stocking.
 - Start an exchange: on the laptop open the exchange app, give it a name, a budget per gift (0 means handmade gifts only), and the day gifts are opened. You get a 6-letter invite code and a link to share.
@@ -46,10 +47,11 @@ export async function answerHelp(req: HelpRequest): Promise<{ reply: string; sou
     .map((m) => ({ role: m.role === 'assistant' ? 'assistant' : 'user', text: m.text.slice(0, 600) }) as const);
   // Converse needs the conversation to start with a user turn.
   while (messages.length && messages[0].role !== 'user') messages.shift();
-  if (!messages.length) return { reply: faqAnswer(''), source: 'faq' };
+  if (!messages.length) return { reply: jingleReply([], req.context ?? {}), source: 'faq' };
 
   const ctx = req.context ?? {};
   const contextLine = [
+    ctx.name && `The player's name is ${String(ctx.name).slice(0, 40)}.`,
     ctx.page && `The user is on the ${ctx.page} screen.`,
     typeof ctx.budget === 'number' && `Gift budget: ${ctx.budget} ${ctx.currency ?? ''}.`,
     ctx.city && `Their giftee lives in ${String(ctx.city).slice(0, 60)}.`,
@@ -72,5 +74,5 @@ export async function answerHelp(req: HelpRequest): Promise<{ reply: string; sou
   } catch (err) {
     console.warn('Bedrock unavailable, using built-in answers', (err as Error).name);
   }
-  return { reply: faqAnswer(messages[messages.length - 1].text, ctx), source: 'faq' };
+  return { reply: jingleReply(messages, ctx), source: 'faq' };
 }

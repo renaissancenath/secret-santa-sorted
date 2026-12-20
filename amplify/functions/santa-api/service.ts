@@ -8,7 +8,7 @@
  */
 import { randomInt, randomUUID } from 'node:crypto';
 import { draw, repairDropout, type Assignment } from './draw';
-import type { AssignmentItem, Deed, Group, Member, Store, Post } from './store';
+import type { AssignmentItem, Comment, Deed, Group, Member, Store, Post, Social, Thanks } from './store';
 import { cleanAvatar, levelFor, POINTS, type AvatarLook } from './avatar';
 import type { Authorizer } from './policies';
 
@@ -40,6 +40,79 @@ function text(value: unknown, field: string, max: number, required = true): stri
   if (required && !v) throw new HttpError(400, `${field} is required.`);
   if (v.length > max) throw new HttpError(400, `${field} must be at most ${max} characters.`);
   return v;
+}
+
+/** Posts, pledges, notes and comments hide once three different people report them. */
+const HIDE_AT = 3;
+const visible = (it: { reportedBy?: string[] }) => (it.reportedBy?.length ?? 0) < HIDE_AT;
+
+/** What a viewer sees of the cheers, comments and reports on something. */
+function socialView(it: Social, viewer: string, ownerId: string) {
+  return {
+    cheers: it.cheeredBy?.length ?? 0,
+    cheered: (it.cheeredBy ?? []).includes(viewer),
+    reported: (it.reportedBy ?? []).includes(viewer),
+    comments: (it.comments ?? []).filter(visible).map((c) => ({
+      id: c.id,
+      name: c.name,
+      text: c.text,
+      createdAt: c.createdAt,
+      mine: c.userId === viewer,
+      // You can remove your own comment, and the owner can tidy comments on their own post.
+      canDelete: c.userId === viewer || ownerId === viewer,
+      reported: (c.reportedBy ?? []).includes(viewer),
+    })),
+  };
+}
+
+/**
+ * Applies one social action (cheer, uncheer, comment, delete comment, report, report a
+ * comment) to an item in place. Returns false when nothing changed.
+ */
+function applySocial(it: Social, user: User, name: string, ownerId: string, body: any, now: string): boolean {
+  const action = String(body?.action ?? '');
+  const toggle = (list: string[] | undefined, on: boolean) => {
+    const set = new Set(list ?? []);
+    if (on) set.add(user.id);
+    else set.delete(user.id);
+    return [...set];
+  };
+  switch (action) {
+    case 'cheer':
+      it.cheeredBy = toggle(it.cheeredBy, body?.on !== false);
+      return true;
+    case 'report':
+      if (ownerId === user.id) throw new HttpError(400, 'You cannot report your own post.');
+      it.reportedBy = toggle(it.reportedBy, true);
+      return true;
+    case 'comment': {
+      const t = text(body?.text, 'Comment', 300);
+      const comments = it.comments ?? [];
+      if (comments.length >= 60) throw new HttpError(429, 'This post has lots of comments already.');
+      const today = now.slice(0, 10);
+      if (comments.filter((c) => c.userId === user.id && c.createdAt.startsWith(today)).length >= 10)
+        throw new HttpError(429, 'That is plenty of comments here for today.');
+      const c: Comment = { id: randomUUID(), userId: user.id, name, text: t, createdAt: now };
+      it.comments = [...comments, c];
+      return true;
+    }
+    case 'deleteComment': {
+      const c = (it.comments ?? []).find((x) => x.id === body?.commentId);
+      if (!c) return false;
+      if (c.userId !== user.id && ownerId !== user.id) throw new HttpError(403, 'You can only remove your own comments.');
+      it.comments = (it.comments ?? []).filter((x) => x.id !== c.id);
+      return true;
+    }
+    case 'reportComment': {
+      const c = (it.comments ?? []).find((x) => x.id === body?.commentId);
+      if (!c) return false;
+      if (c.userId === user.id) throw new HttpError(400, 'You cannot report your own comment.');
+      c.reportedBy = toggle(c.reportedBy, true);
+      return true;
+    }
+    default:
+      throw new HttpError(400, 'Unknown action.');
+  }
 }
 
 export class SantaService {
@@ -128,7 +201,34 @@ export class SantaService {
       level: levelFor(s.points),
       isMe: s.userId === user.id,
     }));
-    return { top: rows.slice(0, 25), me: rows.find((r) => r.isMe) ?? null, players: rows.length };
+    // Kindness ranking: handovers proved with a photo, plus good deeds posted on the wall.
+    const deeds = (await this.store.listDeeds()).filter((d) => d.kind === 'deed' && visible(d));
+    const deedCount = new Map<string, number>();
+    for (const d of deeds) deedCount.set(d.userId, (deedCount.get(d.userId) ?? 0) + 1);
+    const kind = rows
+      .map((r) => ({ ...r, deeds: deedCount.get(r.userId) ?? 0, kindness: r.pledges + (deedCount.get(r.userId) ?? 0) }))
+      .filter((r) => r.kindness > 0)
+      .sort((a, b) => b.kindness - a.kindness || b.points - a.points)
+      .map((r, i) => ({ ...r, rank: i + 1 }));
+    // Cities: everyone playing from the same city adds up.
+    const cityMap = new Map<string, { city: string; points: number; players: number; kindness: number }>();
+    for (const r of rows) {
+      const key = (r.city || 'Somewhere').trim().toLowerCase();
+      const c = cityMap.get(key) ?? { city: (r.city || 'Somewhere').trim(), points: 0, players: 0, kindness: 0 };
+      c.points += r.points;
+      c.players += 1;
+      c.kindness += r.pledges + (deedCount.get(r.userId) ?? 0);
+      cityMap.set(key, c);
+    }
+    const cities = [...cityMap.values()].sort((a, b) => b.points - a.points).slice(0, 25).map((c, i) => ({ ...c, rank: i + 1 }));
+    return {
+      top: rows.slice(0, 25),
+      me: rows.find((r) => r.isMe) ?? null,
+      players: rows.length,
+      kind: kind.slice(0, 25),
+      kindMe: kind.find((r) => r.isMe) ?? null,
+      cities,
+    };
   }
 
   /** Everything the cozy home needs in one call: profile, points, exchanges and the mailbox. */
@@ -330,8 +430,23 @@ export class SantaService {
         }))
       : [];
 
-    const pledges = await this.store.listPledges(groupId);
+    const pledges = (await this.store.listPledges(groupId)).filter(visible);
     const delivered = pledges.filter((p) => p.proofKey);
+    const thanks = (await this.store.listThanks(groupId))
+      .filter(visible)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, 40)
+      .map((t) => ({
+        id: t.id,
+        createdAt: t.createdAt,
+        from: t.fromName,
+        fromCity: t.fromCity,
+        to: t.toName,
+        text: t.text,
+        fromMe: t.fromId === user.id,
+        toMe: t.toId === user.id,
+        ...socialView(t, user.id, t.fromId),
+      }));
     const totals: Record<string, number> = {};
     for (const p of delivered) totals[p.item] = (totals[p.item] ?? 0) + p.qty;
 
@@ -349,8 +464,13 @@ export class SantaService {
         cities: [...new Set(delivered.map((p) => p.city))],
         recent: pledges
           .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
-          .slice(0, 16)
-          .map((p) => ({ id: p.id, name: p.name, city: p.city, item: p.item, qty: p.qty, createdAt: p.createdAt, proofKey: p.proofKey ?? null, mine: p.userId === user.id })),
+          .slice(0, 30)
+          .map((p) => ({
+            id: p.id, name: p.name, city: p.city, item: p.item, qty: p.qty, createdAt: p.createdAt,
+            proofKey: p.proofKey ?? null, mine: p.userId === user.id,
+            ...socialView(p, user.id, p.userId),
+          })),
+        thanks,
       },
       group: {
         id: group.id,
@@ -542,6 +662,57 @@ export class SantaService {
     return { ok: true, points: 0 };
   }
 
+  /** Cheer, comment on, report or delete a pledge or thank-you note in the Kindness Stocking. */
+  async kindnessAct(user: User, groupId: string, body: any) {
+    const group = await this.requireGroup(groupId);
+    const me = await this.requireMember(group, user);
+    const id = text(body?.id, 'id', 80);
+    const now = this.now().toISOString();
+    if (body?.type === 'thanks') {
+      const t = (await this.store.listThanks(groupId)).find((x) => x.id === id);
+      if (!t) throw new HttpError(404, 'That note is gone.');
+      if (body?.action === 'delete') {
+        // The writer or the person it thanks can take a note down.
+        if (t.fromId !== user.id && t.toId !== user.id) throw new HttpError(403, 'Only the writer or the person thanked can remove this note.');
+        await this.store.deleteThanks(groupId, t.createdAt, t.id);
+        return { ok: true, deleted: true };
+      }
+      if (applySocial(t, user, me.name, t.fromId, body, now)) await this.store.putThanks(groupId, t);
+      return { ok: true };
+    }
+    const p = (await this.store.listPledges(groupId)).find((x) => x.id === id);
+    if (!p) throw new HttpError(404, 'That pledge is gone.');
+    if (body?.action === 'delete') {
+      if (p.userId !== user.id) throw new HttpError(403, 'Only the person who pledged can remove it.');
+      await this.store.deletePledge(groupId, p.createdAt, p.id);
+      // Points for a proved handover go away with it.
+      if (p.proofKey) await this.award(user, { points: -(POINTS.pledgeItem * p.qty + POINTS.photo), pledges: -p.qty }, me);
+      return { ok: true, deleted: true };
+    }
+    if (applySocial(p, user, me.name, p.userId, body, now)) await this.store.putPledge(groupId, p);
+    return { ok: true };
+  }
+
+  /** A thank-you note to someone in the exchange: the kindness others did for you shows up here. */
+  async sendThanks(user: User, groupId: string, body: any) {
+    const group = await this.requireGroup(groupId);
+    const me = await this.requireMember(group, user);
+    const to = await this.store.getMember(groupId, String(body?.to ?? ''));
+    if (!to || to.status !== 'active') throw new HttpError(400, 'Pick someone in this exchange to thank.');
+    if (to.userId === user.id) throw new HttpError(400, 'Thank someone else. You are already great.');
+    const note = text(body?.text, 'Your note', 300);
+    const now = this.now().toISOString();
+    const today = now.slice(0, 10);
+    const mine = (await this.store.listThanks(groupId)).filter((t) => t.fromId === user.id && t.createdAt.startsWith(today));
+    if (mine.length >= 5) throw new HttpError(429, 'You can send 5 thank-you notes a day here.');
+    const t: Thanks = {
+      id: randomUUID(), fromId: user.id, fromName: me.name, fromCity: me.city,
+      toId: to.userId, toName: to.name, text: note, createdAt: now,
+    };
+    await this.store.putThanks(groupId, t);
+    return { ok: true, id: t.id };
+  }
+
   /** Mark your own pledge as handed over, with a photo as proof. Only then does it count. */
   async deliverPledge(user: User, groupId: string, pledgeId: string, body: any) {
     const group = await this.requireGroup(groupId);
@@ -601,7 +772,7 @@ export class SantaService {
   async listDeeds(user: User) {
     // Posts reported by 3 different people are hidden.
     const all = (await this.store.listDeeds())
-      .filter((d) => (d.reportedBy?.length ?? 0) < 3)
+      .filter(visible)
       .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
       .slice(0, 80);
     return {
@@ -614,9 +785,7 @@ export class SantaService {
         kind: d.kind,
         text: d.text,
         photoKey: d.photoKey,
-        cheers: d.cheeredBy.length,
-        cheered: d.cheeredBy.includes(user.id),
-        reported: (d.reportedBy ?? []).includes(user.id),
+        ...socialView(d, user.id, d.userId),
         mine: d.userId === user.id,
       })),
       totalDeeds: all.filter((d) => d.kind === 'deed').length,
@@ -653,6 +822,26 @@ export class SantaService {
     const points = kind === 'deed' ? POINTS.deed : POINTS.memory;
     await this.award(user, { points });
     return { ok: true, points, id: deed.id };
+  }
+
+  /** Cheer or uncheer, comment, delete a comment, report, or (your own post) delete. */
+  async deedAct(user: User, body: any) {
+    const id = text(body?.id, 'id', 80);
+    const createdAt = text(body?.createdAt, 'createdAt', 40);
+    const deed = await this.store.getDeed(createdAt, id);
+    if (!deed) throw new HttpError(404, 'That post is gone.');
+    if (body?.action === 'delete') {
+      if (deed.userId !== user.id) throw new HttpError(403, 'You can only delete your own posts.');
+      await this.store.deleteDeed(deed.createdAt, deed.id);
+      // The points it earned go with it, so deleting and posting again earns nothing extra.
+      const profile = await this.store.getProfile(user.id);
+      await this.award(user, { points: -(deed.kind === 'deed' ? POINTS.deed : POINTS.memory) }, profile ?? undefined);
+      return { ok: true, deleted: true };
+    }
+    const profile = await this.store.getProfile(user.id);
+    const name = profile?.name ?? 'A kind elf';
+    if (applySocial(deed, user, name, deed.userId, body, this.now().toISOString())) await this.store.putDeed(deed);
+    return { ok: true, hidden: !visible(deed), cheers: deed.cheeredBy.length };
   }
 
   async reportDeed(user: User, body: any) {

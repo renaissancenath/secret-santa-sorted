@@ -26,6 +26,12 @@ export function money(amount: number, currency: string) {
 
 const PRESETS = [0, 300, 500, 1000, 2000];
 
+/** Inside the cabin an exchange opens in the laptop's window; elsewhere it gets its own page. */
+export function openExchange(groupId: string, inLaptop: boolean) {
+  if (inLaptop) window.dispatchEvent(new CustomEvent('open-exchange', { detail: groupId }));
+  else go(`/g/${groupId}`);
+}
+
 export default function Home({ inviteCode, only, profile }: { inviteCode?: string; only?: 'create' | 'join'; profile?: { name: string; city: string } | null }) {
   const [groups, setGroups] = useState<GroupSummary[] | null>(null);
   const [error, setError] = useState('');
@@ -65,7 +71,7 @@ export default function Home({ inviteCode, only, profile }: { inviteCode?: strin
         me: { name: myName, city: myCity },
         kindness: kind.on && kind.cause.trim() ? { cause: kind.cause, goal: kind.goal } : undefined,
       });
-      go(`/g/${groupId}`);
+      openExchange(groupId, !!only);
     });
   };
 
@@ -73,7 +79,7 @@ export default function Home({ inviteCode, only, profile }: { inviteCode?: strin
     e.preventDefault();
     run(async () => {
       const { groupId } = await api.join({ code, name: myName, city: myCity });
-      go(`/g/${groupId}`);
+      openExchange(groupId, !!only);
     });
   };
 

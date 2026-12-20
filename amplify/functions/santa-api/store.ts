@@ -9,6 +9,8 @@
  *   USER#<userId>     GROUP#<id>          "my groups" index
  *   GROUP#<id>        PLEDGE#<ts>#<id>    Kindness Stocking pledge
  *   GROUP#<id>        POST#<ts>#<id>      Gift Wall post (gift sent, optional photo)
+ *   GROUP#<id>        THANKS#<ts>#<id>    a thank-you note from one member to another
+ *   DEEDS             DEED#<ts>#<id>      Good Deeds wall post, shared by every player
  *   USER#<userId>     PROFILE             name, city, avatar
  *   BOARD             USER#<userId>       leaderboard stats (points, exchanges, gifts, pledges)
  *   INVITE#<code>     META                invite code -> group id
@@ -93,6 +95,33 @@ export interface Stats {
 
 export type StatDelta = Partial<Pick<Stats, 'points' | 'exchanges' | 'organised' | 'gifts' | 'pledges'>>;
 
+/** Cheers, comments and reports, shared by deeds, pledges and thank-you notes. */
+export interface Comment {
+  id: string;
+  userId: string;
+  name: string;
+  text: string;
+  createdAt: string;
+  reportedBy?: string[];
+}
+
+export interface Social {
+  cheeredBy?: string[];
+  reportedBy?: string[];
+  comments?: Comment[];
+}
+
+export interface Thanks extends Social {
+  id: string;
+  fromId: string;
+  fromName: string;
+  fromCity: string;
+  toId: string;
+  toName: string;
+  text: string;
+  createdAt: string;
+}
+
 export interface Deed {
   id: string;
   userId: string;
@@ -104,6 +133,7 @@ export interface Deed {
   photoKey?: string;
   cheeredBy: string[];
   reportedBy?: string[];
+  comments?: Comment[];
   createdAt: string;
 }
 
@@ -131,6 +161,9 @@ export interface Pledge {
   /** Photo of the handover. A pledge only counts in the stocking once it has one. */
   proofKey?: string;
   deliveredAt?: string;
+  cheeredBy?: string[];
+  reportedBy?: string[];
+  comments?: Comment[];
 }
 
 export interface UserGroupRef {
@@ -165,6 +198,11 @@ export interface Store {
   listDeeds(): Promise<Deed[]>;
   getDeed(createdAt: string, id: string): Promise<Deed | undefined>;
   putDeed(deed: Deed): Promise<void>;
+  deleteDeed(createdAt: string, id: string): Promise<void>;
+  deletePledge(groupId: string, createdAt: string, id: string): Promise<void>;
+  listThanks(groupId: string): Promise<Thanks[]>;
+  putThanks(groupId: string, t: Thanks): Promise<void>;
+  deleteThanks(groupId: string, createdAt: string, id: string): Promise<void>;
 }
 
 const gpk = (id: string) => `GROUP#${id}`;
@@ -310,6 +348,24 @@ export class DynamoStore implements Store {
   putDeed(d: Deed) {
     return this.put('DEEDS', `DEED#${d.createdAt}#${d.id}`, d);
   }
+  private async del(PK: string, SK: string) {
+    await this.doc.send(new DeleteCommand({ TableName: this.table, Key: { PK, SK } }));
+  }
+  deleteDeed(createdAt: string, id: string) {
+    return this.del('DEEDS', `DEED#${createdAt}#${id}`);
+  }
+  deletePledge(groupId: string, createdAt: string, id: string) {
+    return this.del(gpk(groupId), `PLEDGE#${createdAt}#${id}`);
+  }
+  listThanks(groupId: string) {
+    return this.query<Thanks>(gpk(groupId), 'THANKS#');
+  }
+  putThanks(groupId: string, t: Thanks) {
+    return this.put(gpk(groupId), `THANKS#${t.createdAt}#${t.id}`, t);
+  }
+  deleteThanks(groupId: string, createdAt: string, id: string) {
+    return this.del(gpk(groupId), `THANKS#${createdAt}#${id}`);
+  }
 }
 
 /** In-memory store with the same behaviour, used by the tests. */
@@ -348,8 +404,8 @@ export class MemoryStore implements Store {
   async putInvite(code: string, gid: string) { this.invites.set(code, gid); }
   async listUserGroups(uid: string) { return [...this.bucket(this.userGroups, uid).values()]; }
   async putUserGroup(uid: string, ref: UserGroupRef) { this.bucket(this.userGroups, uid).set(ref.groupId, { ...ref }); }
-  async listPledges(gid: string) { return [...this.bucket(this.pledges, gid).values()].map((p) => ({ ...p })); }
-  async putPledge(gid: string, p: Pledge) { this.bucket(this.pledges, gid).set(p.id, { ...p }); }
+  async listPledges(gid: string) { return [...this.bucket(this.pledges, gid).values()].map((p) => this.clone(p)); }
+  async putPledge(gid: string, p: Pledge) { this.bucket(this.pledges, gid).set(p.id, this.clone(p)); }
   async getProfile(uid: string) { return this.clone(this.profiles.get(uid)); }
   async putProfile(p: Profile) { this.profiles.set(p.userId, this.clone(p)); }
   async addStats(who: { userId: string; name: string; city: string; avatar: Avatar }, d: StatDelta) {
@@ -367,4 +423,10 @@ export class MemoryStore implements Store {
   async listDeeds() { return [...this.deeds.values()].map((d) => this.clone(d)); }
   async getDeed(_c: string, id: string) { return this.clone(this.deeds.get(id)); }
   async putDeed(d: Deed) { this.deeds.set(d.id, this.clone(d)); }
+  async deleteDeed(_c: string, id: string) { this.deeds.delete(id); }
+  async deletePledge(gid: string, _c: string, id: string) { this.bucket(this.pledges, gid).delete(id); }
+  thanks = new Map<string, Map<string, Thanks>>();
+  async listThanks(gid: string) { return [...this.bucket(this.thanks, gid).values()].map((t) => this.clone(t)); }
+  async putThanks(gid: string, t: Thanks) { this.bucket(this.thanks, gid).set(t.id, this.clone(t)); }
+  async deleteThanks(gid: string, _c: string, id: string) { this.bucket(this.thanks, gid).delete(id); }
 }

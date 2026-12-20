@@ -1,6 +1,6 @@
 import { fetchAuthSession } from 'aws-amplify/auth';
 import outputs from '../amplify_outputs.json';
-import { faqAnswer, type HelpContext } from '../amplify/functions/santa-api/faq';
+import { jingleReply, type HelpContext } from '../amplify/functions/santa-api/faq';
 
 export type { HelpContext };
 
@@ -61,7 +61,22 @@ export interface HomeData {
   mail: MailItem[];
 }
 
-export type DeedPost = {
+export type CommentView = { id: string; name: string; text: string; createdAt: string; mine: boolean; canDelete: boolean; reported: boolean };
+
+/** Cheers, comments and reports, the same on deeds, pledges and thank-you notes. */
+export type SocialView = { cheers: number; cheered: boolean; reported: boolean; comments: CommentView[] };
+
+export type SocialAction =
+  | { action: 'cheer'; on: boolean }
+  | { action: 'comment'; text: string }
+  | { action: 'deleteComment'; commentId: string }
+  | { action: 'reportComment'; commentId: string }
+  | { action: 'report' }
+  | { action: 'delete' };
+
+export type ThanksNote = SocialView & { id: string; createdAt: string; from: string; fromCity: string; to: string; text: string; fromMe: boolean; toMe: boolean };
+
+export type DeedPost = SocialView & {
   id: string;
   createdAt: string;
   name: string;
@@ -70,9 +85,6 @@ export type DeedPost = {
   kind: 'deed' | 'memory';
   text: string;
   photoKey?: string;
-  cheers: number;
-  cheered: boolean;
-  reported: boolean;
   mine: boolean;
 };
 
@@ -90,6 +102,10 @@ export interface BoardRow {
   isMe: boolean;
 }
 
+export type KindRow = BoardRow & { deeds: number; kindness: number };
+export type CityRow = { rank: number; city: string; points: number; players: number; kindness: number };
+export type Leaderboard = { top: BoardRow[]; me: BoardRow | null; players: number; kind: KindRow[]; kindMe: KindRow | null; cities: CityRow[] };
+
 export type PledgeItem = 'blanket' | 'sweater' | 'socks' | 'meal' | 'books' | 'toy';
 
 export interface GroupView {
@@ -103,7 +119,8 @@ export interface GroupView {
     promised: number;
     totals: Partial<Record<PledgeItem, number>>;
     cities: string[];
-    recent: { id: string; name: string; city: string; item: PledgeItem; qty: number; createdAt: string; proofKey: string | null; mine: boolean }[];
+    recent: (SocialView & { id: string; name: string; city: string; item: PledgeItem; qty: number; createdAt: string; proofKey: string | null; mine: boolean })[];
+    thanks: ThanksNote[];
   };
   group: {
     id: string;
@@ -188,7 +205,11 @@ export const api = {
   postDeed: (body: { kind: 'deed' | 'memory'; text: string; photoKey?: string }) => call<{ ok: true; points: number; id: string }>('POST', '/deeds', body),
   reportDeed: (id: string, createdAt: string) => call<{ ok: true; hidden: boolean }>('POST', '/deeds/report', { id, createdAt }),
   cheerDeed: (id: string, createdAt: string) => call<{ ok: true; cheers: number }>('POST', '/deeds/cheer', { id, createdAt }),
-  leaderboard: () => call<{ top: BoardRow[]; me: BoardRow | null; players: number }>('GET', '/leaderboard'),
+  leaderboard: () => call<Leaderboard>('GET', '/leaderboard'),
+  deedAct: (id: string, createdAt: string, act: SocialAction) => call<{ ok: true; deleted?: boolean }>('POST', '/deeds/act', { id, createdAt, ...act }),
+  kindnessAct: (groupId: string, type: 'pledge' | 'thanks', id: string, act: SocialAction) =>
+    call<{ ok: true; deleted?: boolean }>('POST', `/groups/${groupId}/kindness/act`, { type, id, ...act }),
+  thank: (groupId: string, to: string, text: string) => call<{ ok: true; id: string }>('POST', `/groups/${groupId}/thanks`, { to, text }),
   setKindness: (id: string, body: { cause: string; goal: number } | null) => call('PUT', `/groups/${id}/kindness`, body ?? {}),
   pledge: (id: string, body: { item: PledgeItem; qty: number }) => call<{ ok: true; points: number }>('POST', `/groups/${id}/pledges`, body),
   deliverPledge: (id: string, pledgeId: string, photoKey: string) => call<{ ok: true; points: number }>('POST', `/groups/${id}/pledges/${pledgeId}/delivered`, { photoKey }),
@@ -199,8 +220,7 @@ export async function askJingleWithSource(
   messages: { role: 'user' | 'assistant'; text: string }[],
   context?: HelpContext,
 ): Promise<{ reply: string; source: 'bedrock' | 'faq' }> {
-  const last = messages[messages.length - 1]?.text ?? '';
-  const offline = () => ({ reply: faqAnswer(last, context), source: 'faq' as const });
+  const offline = () => ({ reply: jingleReply(messages, context), source: 'faq' as const });
   if (!endpoint) return offline();
   try {
     const res = await fetch(`${endpoint}/help`, {

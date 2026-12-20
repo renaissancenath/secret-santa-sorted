@@ -55,7 +55,7 @@ export default function ChatWidget({ context, embedded = false, initial }: { con
     setMsgs(next);
     setInput('');
     setBusy(true);
-    const reply = await askJingle(next.slice(1), context ?? pageContext);
+    const reply = await askJingle(next.slice(1), { ...pageContext, ...context });
     setMsgs([...next, { role: 'assistant', text: reply }]);
     setBusy(false);
   }
