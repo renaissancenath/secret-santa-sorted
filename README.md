@@ -13,7 +13,7 @@
 ![Amazon Bedrock](https://img.shields.io/badge/Amazon-Bedrock-01A88D?logo=amazonaws&logoColor=white)
 ![three.js](https://img.shields.io/badge/three.js-3D-000000?logo=threedotjs&logoColor=white)
 
-**Play it live: [main.d2yazgetshc7fu.amplifyapp.com](https://main.d2yazgetshc7fu.amplifyapp.com)** · **Watch the demo: [youtu.be/LregLazKHDE](https://youtu.be/LregLazKHDE)**
+**Play it live: [main.d2yazgetshc7fu.amplifyapp.com](https://main.d2yazgetshc7fu.amplifyapp.com)** · **Watch the demo: [youtu.be/roM3gi0zPgQ](https://youtu.be/roM3gi0zPgQ)**
 
 Hosted on AWS Amplify in the Mumbai region (ap-south-1). Built for WeMakeDevs x AWS **Winter Hacks**, December 2026.
 
