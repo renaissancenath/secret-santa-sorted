@@ -98,6 +98,25 @@ flowchart LR
 
 GitHub Actions also typechecks, tests and builds every push.
 
+## Tech stack
+
+| Layer | What we used |
+| --- | --- |
+| Frontend | React 19, TypeScript, Vite |
+| 3D world | three.js, with CSS3DRenderer for the real screens inside the cabin (laptop, mailbox, mirror, notice board) |
+| Look and sound | Hand-written CSS, Fraunces and Bricolage Grotesque fonts, Web Audio chimes, a looping Christmas playlist |
+| Hosting and CI/CD | AWS Amplify Gen 2, deploying from GitHub on every push |
+| Infrastructure as code | AWS CDK, inside `amplify/backend.ts` |
+| Auth | Amazon Cognito (email sign-up and sign-in) |
+| API | Amazon API Gateway (REST) with a Cognito authorizer |
+| Compute | AWS Lambda on Node.js 22: the draw engine, dropout repair, points, likes and comments |
+| Database | Amazon DynamoDB, single-table design |
+| Files | Amazon S3 for gift, handover and good-deed photos |
+| Permissions | Cedar policies on Amazon Verified Permissions |
+| AI helper | Amazon Bedrock (Amazon Nova Lite), with built-in replies as a fallback |
+| Tests | Vitest (43 tests), with the Cedar engine (cedar-wasm) running the same policies locally |
+| CI | GitHub Actions: typecheck, tests and build |
+
 ## Run it yourself
 
 **Live:** https://main.d2yazgetshc7fu.amplifyapp.com. Sign up with your email, start an exchange on the laptop and share the code with a friend.
